@@ -300,8 +300,8 @@ section[id^="ovs"] { scroll-margin-top: 150px; }
 // wipes it). The two lines below are used only when config.js is missing.
 // LEGENDARY PLANNER (training copy): reads ONLY window.LEGENDARY_CONFIG from its own config.js. It refuses the live
 // Salgado database, so a copied config.js can never connect this training page to real company data.
-let SUPABASE_URL = '';
-let SUPABASE_KEY = '';
+let SUPABASE_URL = 'https://ghvkihsphmrslyqcxhqu.supabase.co';
+let SUPABASE_KEY = 'sb_publishable_LdQ9l6VS4fwB5lXFFF6c0Q_BrsrFHuA';
 const LIVE_REF = 'fsvdtgzkzjngykdetwah'; // the live Salgado project: never used here
 let LIVE_BLOCKED = false;
 if (typeof window !== 'undefined' && window.LEGENDARY_CONFIG) { SUPABASE_URL = String(window.LEGENDARY_CONFIG.url || '').trim().replace(/\/+$/, ''); SUPABASE_KEY = String(window.LEGENDARY_CONFIG.key || '').trim(); }
