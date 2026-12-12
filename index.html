@@ -2039,31 +2039,31 @@ VIEWS.decisions = {
 function eventEditor(t, its) {
   const k = t.key, f = (fld, v) => `data-ch="ev-field" data-key="${k}" data-f="${fld}"`;
   return `<div class="form" style="margin-top:8px"><label class="fld"><span>Event</span><input class="txt" id="ev-title" ${f('title')} value="${esc(t.title)}"></label><label class="fld"><span>Notes</span><textarea id="ev-notes" ${f('notes')} rows="2">${esc(t.notes || '')}</textarea></label><label class="fld"><span>Event in Sinhala (for the Sinhala print)</span><input class="txt si" id="ev-si" ${f('si')} value="${esc(t.si || '')}" placeholder="සිංහලෙන්"></label></div>
-    <div class="tw" style="margin-top:8px"><table><thead><tr><th>Task</th><th class="l">In Sinhala (Sinhala print)</th><th class="l">Owner</th><th class="dt">Due</th><th>Done</th><th></th></tr></thead><tbody>
-    ${its.map((i, n) => `<tr><td><input class="txt" style="min-width:260px" id="it-${n}-text" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="text" value="${esc(i.text || '')}"></td>
+    <div class="tw" style="margin-top:8px"><table><thead><tr><th class="l">Budget item</th><th>Task</th><th class="l">In Sinhala (Sinhala print)</th><th class="l">Owner</th><th class="dt">Due</th><th>Done</th><th></th></tr></thead><tbody>
+    ${its.map((i, n) => `<tr><td class="l"><input class="txt" style="min-width:170px" id="it-${n}-item" list="it-items" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="item" value="${esc(i.item || '')}"></td><td><input class="txt" style="min-width:260px" id="it-${n}-text" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="text" value="${esc(i.text || '')}"></td>
       <td class="l"><input class="txt si" style="min-width:220px" id="it-${n}-si" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="si" value="${esc(i.si || '')}" placeholder="සිංහලෙන් (optional)"></td>
       <td class="l">${ownerSelect(`it-${n}-owner`, i.owner, `data-ch="it-field" data-key="${k}" data-n="${n}" data-f="owner"`)}</td>
       <td><input type="date" class="txt" id="it-${n}-due" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="due" value="${esc(i.due || '')}"></td>
       <td><input type="checkbox" data-ch="it-done" data-key="${k}" data-n="${n}" ${i.done ? 'checked' : ''} aria-label="Done"> ${i.done ? `<span class="note">${fmtDate(i.doneAt)}</span>` : ''}</td>
       <td>${its.length > 1 ? `<button class="btn sm danger" data-act="it-del" data-key="${k}" data-n="${n}" title="Remove this task">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <div class="btns" style="margin-top:8px"><button class="btn" data-act="it-add" data-key="${k}">+ Add a task</button><button class="btn danger" data-act="task-del" data-key="${k}">Delete event (operations head)</button></div>
+    <div class="btns" style="margin-top:8px">${itemsList('it-items')}<button class="btn" data-act="it-add" data-key="${k}">+ Add a task</button><button class="btn danger" data-act="task-del" data-key="${k}">Delete event (operations head)</button></div>
     <p class="note">Ticking a task done needs the admin password. The event closes when every task is done.</p>`;
 }
 function ownerCard() {
   const list = owners(), sel = ui.ownerSel && list.includes(ui.ownerSel) ? ui.ownerSel : list[0] || '';
   const rows = openItems(true).filter(i => (i.owner || '') === sel).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
   return `<div class="card"><header><h2>Tasks by owner${sel ? ' · ' + esc(sel) : ''}</h2><span class="note">All branches and regions</span><label class="note">Owner <select id="own-sel" data-ch="ownersel">${list.map(o => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label></header>
-    ${!list.length ? '<p class="note">No owners yet. Add owners from the owner box of any task.</p>' : rows.length ? `<div class="tw"><table class="zebra"><thead><tr><th>Task</th><th class="l">Event</th><th class="l">Where</th><th class="dt">Due</th><th>Status</th></tr></thead><tbody>
-      ${rows.map(i => { const late = i.due && i.due < todayStr(); return `<tr><td class="l" style="white-space:normal">${esc(i.text)}</td><td class="l" style="white-space:normal">${esc(i.ev.title)}</td><td class="l">${esc(i.ev.where || '')}</td><td class="dt">${fmtDate(i.due)}</td><td${late ? ' class="neg"' : ''}>${late ? esc(timing(i.due)) : 'Pending'}</td></tr>`; }).join('')}</tbody></table></div>
+    ${!list.length ? '<p class="note">No owners yet. Add owners from the owner box of any task.</p>' : rows.length ? `<div class="tw"><table class="zebra"><thead><tr><th class="l">Budget item</th><th>Task</th><th class="l">Event</th><th class="l">Where</th><th class="dt">Due</th><th>Status</th></tr></thead><tbody>
+      ${rows.map(i => { const late = i.due && i.due < todayStr(); return `<tr><td class="l">${esc(i.item || '')}</td><td class="l" style="white-space:normal">${esc(i.text)}</td><td class="l" style="white-space:normal">${esc(i.ev.title)}</td><td class="l">${esc(i.ev.where || '')}</td><td class="dt">${fmtDate(i.due)}</td><td${late ? ' class="neg"' : ''}>${late ? esc(timing(i.due)) : 'Pending'}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="note">${rows.length} pending task${rows.length > 1 ? 's' : ''}. Use Print, PDF or Excel above to send this list.</p>` : `<p class="note">${esc(sel)} has no pending tasks.</p>`}</div>`;
 }
 VIEWS.decisions.pdf = true;
 VIEWS.decisions.sheets = () => {
   const H = t => ({ v: t, head: true });
-  if (ui.decTab === 'owner') { const sel = ui.ownerSel && owners().includes(ui.ownerSel) ? ui.ownerSel : owners()[0] || ''; return [{ name: 'Tasks · ' + (sel || 'owner'), rows: [['Task', 'Event', 'Where', 'Due', 'Status'].map(H), ...openItems(true).filter(i => (i.owner || '') === sel).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).map(i => [i.text, i.ev.title, i.ev.where || '', i.due || '', timing(i.due) || 'Pending'])], widths: [50, 50, 22, 12, 16] }]; }
+  if (ui.decTab === 'owner') { const sel = ui.ownerSel && owners().includes(ui.ownerSel) ? ui.ownerSel : owners()[0] || ''; return [{ name: 'Tasks · ' + (sel || 'owner'), rows: [['Budget item', 'Task', 'Event', 'Where', 'Due', 'Status'].map(H), ...openItems(true).filter(i => (i.owner || '') === sel).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).map(i => [i.item || '', i.text, i.ev.title, i.ev.where || '', i.due || '', timing(i.due) || 'Pending'])], widths: [22, 50, 50, 22, 12, 16] }]; }
   const T = allTasks().filter(x => inScope(x.unit)), D = allDecs().filter(x => inScope(x.unit));
-  return [{ name: 'Pending tasks', rows: [['Event', 'Task', 'Where', 'Owner', 'Due', 'Status'].map(H), ...T.filter(t => !eventDone(t)).flatMap(t => itemsOf(t).map(i => [t.title, i.text, t.where || '', i.owner || '', i.due || '', i.done ? 'Done ' + (i.doneAt || '') : timing(i.due) || 'Pending']))], widths: [44, 44, 20, 16, 12, 16] },
-    { name: 'Completed events', rows: [['Event', 'Task', 'Where', 'Owner', 'Due', 'Completed', 'Timing'].map(H), ...T.filter(eventDone).flatMap(t => itemsOf(t).map(i => [t.title, i.text, t.where || '', i.owner || '', i.due || '', i.doneAt || '', timing(i.due, i.doneAt)]))], widths: [44, 44, 20, 16, 12, 12, 14] },
+  return [{ name: 'Pending tasks', rows: [['Event', 'Budget item', 'Task', 'Where', 'Owner', 'Due', 'Status'].map(H), ...T.filter(t => !eventDone(t)).flatMap(t => itemsOf(t).map(i => [t.title, i.item || '', i.text, t.where || '', i.owner || '', i.due || '', i.done ? 'Done ' + (i.doneAt || '') : timing(i.due) || 'Pending']))], widths: [44, 22, 44, 20, 16, 12, 16] },
+    { name: 'Completed events', rows: [['Event', 'Budget item', 'Task', 'Where', 'Owner', 'Due', 'Completed', 'Timing'].map(H), ...T.filter(eventDone).flatMap(t => itemsOf(t).map(i => [t.title, i.item || '', i.text, t.where || '', i.owner || '', i.due || '', i.doneAt || '', timing(i.due, i.doneAt)]))], widths: [44, 22, 44, 20, 16, 12, 12, 14] },
     { name: 'Decisions', rows: [['Decision', 'Where', 'Month', 'Status', 'Raised'].map(H), ...D.map(d => [d.text, d.where || '', d.ym ? monthLabel(d.ym) : '', d.status, (d.createdAt || '').slice(0, 10)])], widths: [70, 22, 10, 12, 12] }];
 };
 function whereSelect(id) {
@@ -2072,16 +2072,26 @@ function whereSelect(id) {
 }
 function newEventCard() {
   return `<div class="card"><h2>Create a new event</h2><div class="form"><label class="fld"><span>Event</span><input class="txt" id="nt-title" placeholder="e.g. Open Hali-Ela outlet"></label><label class="fld"><span>Where</span>${whereSelect('nt-unit')}</label><label class="fld"><span>Notes</span><textarea id="nt-notes" rows="2"></textarea></label><label class="fld"><span>Event in Sinhala (optional)</span><input class="txt si" id="nt-si" placeholder="සිංහලෙන්"></label></div>
-    <div class="lv-h">First task</div><div class="form"><label class="fld"><span>Task</span><input class="txt" id="nt-task"></label><label class="fld"><span>Task in Sinhala (optional)</span><input class="txt si" id="nt-task-si" placeholder="සිංහලෙන්"></label><label class="fld"><span>Owner</span>${ownerSelect('nt-owner', '', 'data-ch="owner-new-only"')}</label><label class="fld"><span>Due</span><input type="date" class="txt" id="nt-due" value="${addDays(todayStr(), 14)}"></label></div>
+    <div class="lv-h">First task</div><div class="form"><label class="fld"><span>Budget item</span><input class="txt" id="nt-item" list="nt-items" placeholder="e.g. Raw material">${itemsList('nt-items')}</label><label class="fld"><span>Task</span><input class="txt" id="nt-task"></label><label class="fld"><span>Task in Sinhala (optional)</span><input class="txt si" id="nt-task-si" placeholder="සිංහලෙන්"></label><label class="fld"><span>Owner</span>${ownerSelect('nt-owner', '', 'data-ch="owner-new-only"')}</label><label class="fld"><span>Due</span><input type="date" class="txt" id="nt-due" value="${addDays(todayStr(), 14)}"></label></div>
     <div class="btns" style="margin-top:10px"><button class="btn primary" data-act="task-add">Create event</button></div><p class="note">Add more tasks after creating it, under Pending events.</p></div>`;
 }
 // Events created by the planner (staff, capex, openings): one per key, updated as the plan changes.
+// Which part of the budget a task is about (same list as the live planner)
+const BUDGET_ITEMS = ['Sales', 'Raw material', 'Wastage', 'Gas & packing', 'Branch expenses', 'Production staff', 'Sales & service staff', 'Staff incentives', 'Branch overheads', 'Maintenance', 'Capex', 'Back office staff', 'Compliance cost', 'HO fees', 'Regional manager', 'Other regional cost', 'Prices', 'New opening', 'Other'];
+const itemsList = id => `<datalist id="${id}">${BUDGET_ITEMS.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+const fieldItem = f => { const [g, ...r] = String(f || '').split('.'), k = r[0] || '';
+  if (g === 'sales') return 'Sales · ' + catById(k).name; if (g === 'rm') return 'Raw material' + (k === '_all' ? '' : ' · ' + catById(k).name);
+  if (g === 'staff') return k === 'ss' ? 'Sales & service staff' : 'Production staff';
+  if (g === 'pay') return k === 'bm' ? 'Branch overheads' : 'Regional manager';
+  const M = { wastage: 'Wastage', gaspack: 'Gas & packing', branchExp: 'Branch expenses', ss: 'Sales & service staff', oh: 'Branch overheads', bm: 'Branch overheads', chef: 'Production staff', prod: 'Production staff', bo: 'Back office staff', comp: 'Compliance cost', ho: 'HO fees', rmSal: 'Regional manager', oreg: 'Other regional cost', inc: 'Staff incentives', maint: 'Maintenance', capex: 'Capex' };
+  return M[k] || (g ? 'Other' : ''); };
+const keyItem = key => { const p = String(key).split(':'); return p[1] === 'staff' ? (p[4] === 'ss' ? 'Sales & service staff' : 'Production staff') : p[1] === 'capex' ? 'Capex' : p[1] === 'open' ? 'New opening' : ''; };
 async function upsertAutoTask(key, title, u, ym) {
   const old = Store.get(key);
   if (!old && Store.get('taskdel:' + key)) return; // deleted by hand: not made again unless asked
   if (!title) { if (old && !itemsOf(old).some(i => i.done || i.owner) && !old.notes) await Store.del(key); return; }
   if (old && old.title === title) return;
-  const ev = { ...(old || { status: 'pending', notes: '', createdAt: new Date().toISOString(), due: `${ym}-01`, items: [{ id: newId(), text: title, owner: '', due: `${ym}-01`, done: false }] }), title, where: u ? u.name : '', unit: u ? u.id : '', ym, source: 'auto' };
+  const ev = { ...(old || { status: 'pending', notes: '', createdAt: new Date().toISOString(), due: `${ym}-01`, items: [{ id: newId(), item: keyItem(key), text: title, owner: '', due: `${ym}-01`, done: false }] }), title, where: u ? u.name : '', unit: u ? u.id : '', ym, source: 'auto' };
   if (old && ev.items && ev.items.length === 1 && ev.items[0].text === old.title) ev.items = [{ ...ev.items[0], text: title }];
   await Store.set(key, ev);
 }
@@ -2509,8 +2519,8 @@ function budgetTasksHtml(s, ms) {
   const T = budgetTasks(s, ms), lab = g => g === 'early' ? `Before ${monthLabel(ms[0])} (still open)` : g === 'none' ? 'No due date' : monthLabel(g);
   const h = '<h2 style="font-size:15px;margin:16px 0 6px">Tasks</h2>';
   if (!T.length) return h + `<p class="note">No tasks${s.kind === 'unit' ? ' for this branch' : ' for the group as a whole'} in these months.</p>`;
-  return h + `<div class="tw"><table class="zebra"><thead><tr><th class="l">Task</th><th class="l">Event</th><th class="l">Owner</th><th class="dt">Due</th><th class="l">Status</th></tr></thead><tbody>
-    ${T.map(({ g, rows }) => `<tr class="total"><td class="l" colspan="5">${esc(lab(g))}</td></tr>` + rows.map(({ t, i, due }) => `<tr><td class="l" style="white-space:normal">${esc(i.text || t.title)}</td><td class="l" style="white-space:normal">${esc(t.title)}</td><td class="l">${esc(i.owner || '')}</td><td class="dt">${fmtDate(due)}</td><td class="l">${i.done ? `✓ Done ${fmtDate(i.doneAt)}` : esc(timing(due) || 'Open')}</td></tr>`).join('')).join('')}</tbody></table></div>`;
+  return h + `<div class="tw"><table class="zebra"><thead><tr><th class="l">Budget item</th><th class="l">Task</th><th class="l">Event</th><th class="l">Owner</th><th class="dt">Due</th><th class="l">Status</th></tr></thead><tbody>
+    ${T.map(({ g, rows }) => `<tr class="total"><td class="l" colspan="6">${esc(lab(g))}</td></tr>` + rows.map(({ t, i, due }) => `<tr><td class="l">${esc(i.item || '')}</td><td class="l" style="white-space:normal">${esc(i.text || t.title)}</td><td class="l" style="white-space:normal">${esc(t.title)}</td><td class="l">${esc(i.owner || '')}</td><td class="dt">${fmtDate(due)}</td><td class="l">${i.done ? `✓ Done ${fmtDate(i.doneAt)}` : esc(timing(due) || 'Open')}</td></tr>`).join('')).join('')}</tbody></table></div>`;
 }
 
 // ---------- The budget in Sinhala: one page per branch, key lines only, with the tasks written in Sinhala ----------
@@ -5689,13 +5699,13 @@ document.addEventListener('click', async e => {
     case 'task-open': ui.openTask = ui.openTask === d.key ? null : d.key; return go();
     case 'ev-reopen': if (!await needOps('Reopening an event needs the admin password.')) return; await saveEvent(d.key, r => { r.items.forEach(i => { i.done = false; i.doneAt = ''; }); }); ui.decTab = 'pending'; ui.openTask = d.key; return go();
     case 'task-del': if (!await needOps('Deleting needs the admin password.')) return; if (!await askConfirm('Delete this event and all its tasks?')) return; await Store.del(d.key); if (/^task:(staff|capex|open):/.test(d.key)) await Store.set('taskdel:' + d.key, true); ui.openTask = null; return go();
-    case 'it-add': await saveEvent(d.key, r => { const last = r.items[r.items.length - 1]; r.items.push({ id: newId(), text: '', owner: '', due: (last && last.due) || addDays(todayStr(), 14), done: false }); }); return go();
+    case 'it-add': await saveEvent(d.key, r => { const last = r.items[r.items.length - 1]; r.items.push({ id: newId(), item: (last && last.item) || '', text: '', owner: '', due: (last && last.due) || addDays(todayStr(), 14), done: false }); }); return go();
     case 'it-del': if (!await needOps('Deleting a task needs the admin password.')) return; await saveEvent(d.key, r => { r.items.splice(+d.n, 1); }); return go();
     case 'task-add': {
       const title = ($('#nt-title').value || '').trim(); if (!title) return toast('Write the event first.');
       const uid = $('#nt-unit').value, u = unitById(uid), task = ($('#nt-task').value || '').trim() || title, owner = $('#nt-owner').value === '__new' ? '' : $('#nt-owner').value;
       const si = ($('#nt-si').value || '').trim(), tsi = ($('#nt-task-si').value || '').trim();
-      await Store.set('task:' + newId(), { title, ...(si ? { si } : {}), unit: uid, where: u ? u.name : 'Group', due: $('#nt-due').value, notes: $('#nt-notes').value, status: 'pending', source: 'manual', createdAt: new Date().toISOString(), items: [{ id: newId(), text: task, ...(tsi ? { si: tsi } : {}), owner, due: $('#nt-due').value, done: false }] });
+      await Store.set('task:' + newId(), { title, ...(si ? { si } : {}), unit: uid, where: u ? u.name : 'Group', due: $('#nt-due').value, notes: $('#nt-notes').value, status: 'pending', source: 'manual', createdAt: new Date().toISOString(), items: [{ id: newId(), item: ($('#nt-item').value || '').trim(), text: task, ...(tsi ? { si: tsi } : {}), owner, due: $('#nt-due').value, done: false }] });
       ui.decTab = 'pending'; toast('Event created.'); return go();
     }
     case 'dec-task': return decToTask(d.key);
@@ -5784,7 +5794,7 @@ document.addEventListener('click', async e => {
 async function decToTask(key) {
   const dc = Store.get(key); if (!dc) return;
   const tid = 'task:' + newId(), due = dc.ym ? `${dc.ym}-01` : addDays(todayStr(), 14);
-  await Store.set(tid, { title: dc.text, unit: dc.unit || '', where: dc.where || '', ym: dc.ym || '', due, notes: '', status: 'pending', source: 'decision', createdAt: new Date().toISOString(), items: [{ id: newId(), text: dc.text, owner: '', due, done: false }] });
+  await Store.set(tid, { title: dc.text, unit: dc.unit || '', where: dc.where || '', ym: dc.ym || '', due, notes: '', status: 'pending', source: 'decision', createdAt: new Date().toISOString(), items: [{ id: newId(), item: dc.field ? fieldItem(dc.field) : '', text: dc.text, owner: '', due, done: false }] });
   await updRec(key, r => { r.status = 'tasked'; r.task = tid; }); toast('Event created on Tasks & Actions.'); render();
 }
 // Untick in the planner: take the event back if nobody has started on it.
