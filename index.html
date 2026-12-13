@@ -960,8 +960,7 @@ function regionalWeights(us) {
 function distributeRegional(us, out, totals, allOpen, alloc) {
   const w = regionalWeights(allOpen ? us : us.filter(u => out[u.id])), A = JSON.parse(JSON.stringify(alloc || {}));
   // A total typed for a branch (_tot, Rs a month) is split over the cost lines in proportion to the region's totals
-  // (the regional manager's salary is not part of it: it is always shared by the rule)
-  const TL = REG_LINES.filter(k => k !== 'rmSal'), allT = sum(TL.map(k => num(totals[k])));
+  const TL = REG_LINES, allT = sum(TL.map(k => num(totals[k])));
   for (const id of Object.keys(A)) if (isNum((A[id] || {})._tot)) TL.forEach(k => { if (!isNum(A[id][k])) A[id][k] = allT ? +A[id]._tot * num(totals[k]) / allT : 0; });
   REG_LINES.forEach(k => {
     const ids = Object.keys(w), fixed = ids.filter(id => isNum((A[id] || {})[k])), free = ids.filter(id => !fixed.includes(id));
@@ -1896,19 +1895,19 @@ function allocCard(rid, ym) {
 function allocSetupCard() {
   const regs = CFG().regions.filter(r => r.kind !== 'restaurants'); if (!regs.length) return '';
   const ms = months(), ym = ms.includes(ui.allocYm) ? ui.allocYm : ms.includes(ui.ym) ? ui.ym : ms[0];
-  const dis = can.plan() ? '' : 'disabled';
+  const dis = isUnlocked() ? '' : 'disabled', rs = isUnlocked() || payOn(); // rupees include the regional manager's salary: super admin (or pay shown)
   const body = regs.map(r => {
     const us = unitsIn(r.id).filter(u => openIn(u, ym)); if (!us.length) return '';
-    const ri = regionPlanInputs(r.id, ym), A = ri.alloc || {}, P = regionPlan(r.id, ym), ks = REG_LINES.filter(k => k !== 'rmSal');
-    const tot = sum(ks.map(k => Math.max(0, ri.fix[k]))), sh = u => sum(ks.map(k => (P[u.id] || {})[k] || 0));
+    const ri = regionPlanInputs(r.id, ym), A = ri.alloc || {}, P = regionPlan(r.id, ym), ks = REG_LINES;
+    const tot = sum(ks.map(k => k === 'rmSal' ? ri.rmSalRs : Math.max(0, ri.fix[k]))), sh = u => sum(ks.map(k => (P[u.id] || {})[k] || 0));
     const typed = us.filter(u => isNum((A[u.id] || {})._tot)), over = sum(typed.map(u => +A[u.id]._tot)) > tot + 0.5;
-    return `<h3 style="margin:10px 0 4px">${esc(r.name)} <span class="note">· regional costs ${money(tot)} a month</span></h3><div class="tw"><table class="zebra"><thead><tr><th class="l">Branch</th><th>Share by the rule</th><th>Rs a month (type to set)</th><th>Share now</th></tr></thead><tbody>
+    return `<h3 style="margin:10px 0 4px">${esc(r.name)}${rs ? ` <span class="note">· regional costs ${money(tot)} a month</span>` : ''}</h3><div class="tw"><table class="zebra"><thead><tr><th class="l">Branch</th><th>Share by the rule</th>${rs ? '<th>Rs a month (type to set)</th>' : ''}<th>Share now</th></tr></thead><tbody>
       ${us.map(u => { const t = isNum((A[u.id] || {})._tot), v = Math.round(sh(u));
-        return `<tr><td class="l">${esc(u.name)}</td><td>${pct(regionalWeights(us)[u.id] || 0)}</td><td><input class="num${t ? ' ovr' : ''}" id="alt-${u.id}" data-ch="alloc-tot" data-rid="${r.id}" data-uid="${u.id}" data-ym="${ym}" value="${t ? Math.round(A[u.id]._tot) : ''}" placeholder="${v.toLocaleString('en-US')}" title="${t ? 'Typed amount: clear the box to go back to the rule' : 'Worked out by the rule: type an amount to set it yourself'}" ${dis} style="max-width:120px"></td><td>${tot ? pct(sh(u) / tot) : '—'}</td></tr>`; }).join('')}
-      <tr class="total"><td class="l">Region total</td><td>100.0%</td><td>${money(sum(us.map(sh)))}</td><td></td></tr></tbody></table></div>
+        return `<tr><td class="l">${esc(u.name)}</td><td>${pct(regionalWeights(us)[u.id] || 0)}</td>${!rs ? '' : `<td><input class="num${t ? ' ovr' : ''}" id="alt-${u.id}" data-ch="alloc-tot" data-rid="${r.id}" data-uid="${u.id}" data-ym="${ym}" value="${t ? Math.round(A[u.id]._tot) : ''}" placeholder="${v.toLocaleString('en-US')}" title="${t ? 'Typed amount: clear the box to go back to the rule' : 'Worked out by the rule: type an amount to set it yourself'}" ${dis} style="max-width:120px"></td>`}<td>${tot ? pct(sh(u) / tot) : '—'}</td></tr>`; }).join('')}
+      <tr class="total"><td class="l">Region total</td><td>100.0%</td>${rs ? `<td>${money(sum(us.map(sh)))}</td>` : ''}<td></td></tr></tbody></table></div>
       ${over ? `<p class="neg">The typed amounts are more than the region's costs: the other branches get nothing. Lower them.</p>` : ''}`; }).join('');
   return `<div class="card"><header><h2>Set a branch's share by hand</h2><label class="note">From <select id="alloc-ym" data-ch="alloc-ym">${ms.map(m => `<option value="${m}"${m === ym ? ' selected' : ''}>${monthLabel(m)}</option>`).join('')}</select></label></header>
-    <p class="note">Type a branch's share of the regional costs in rupees a month. It applies from the month chosen and carries on until changed; it is split over back office staff, compliance, HO fees and other regional costs in proportion to the region's costs (the regional manager's salary is always shared by the rule). The rest is shared among the other branches by the rule above. Clear the box to go back to the rule. Grey = worked out by the rule.</p>${body}</div>`;
+    <p class="note">Type a branch's share of the regional costs in rupees a month. It applies from the month chosen and carries on until changed; it is split over back office staff, compliance, HO fees, the regional manager and other regional costs in proportion to the region's costs. Only the super admin can set these.${rs ? '' : ' (Rupee amounts are shown to the super admin only, as they include the regional manager’s salary.)'} The rest is shared among the other branches by the rule above. Clear the box to go back to the rule. Grey = worked out by the rule.</p>${body}</div>`;
 }
 async function setAlloc(rid, ym, uid, k, v) {
   await updRec('planR:' + rid, r => { r.m = r.m || {}; r.m[ym] = r.m[ym] || {}; const a = r.m[ym].alloc = r.m[ym].alloc || {}; a[uid] = a[uid] || {}; a[uid][k] = v == null ? null : Math.max(0, Math.round(v)); }, { m: {} });
@@ -6027,7 +6026,7 @@ document.addEventListener('change', async e => {
     }
     case 'actpu': ui.actPU = val; return render();
     case 'alloc-ym': ui.allocYm = val; return render();
-    case 'alloc-tot': { if (!can.plan()) { toast('You can look at the allocation but not change it.'); return render(); } const v = val.trim(); if (v !== '' && !(num(v) >= 0)) { toast('Enter an amount in rupees, or leave it empty.'); return render(); } return setAlloc(d.rid, d.ym, d.uid, '_tot', v === '' ? null : num(v)); }
+    case 'alloc-tot': { if (!isUnlocked()) { toast('Only the super admin can set a branch’s share.'); return render(); } const v = val.trim(); if (v !== '' && !(num(v) >= 0)) { toast('Enter an amount in rupees, or leave it empty.'); return render(); } return setAlloc(d.rid, d.ym, d.uid, '_tot', v === '' ? null : num(v)); }
     case 'alloc': { if (!can.plan()) { toast('You can look at the allocation but not change it.'); return render(); } return setAlloc(d.rid, PYM(), d.uid, d.k, val.trim() === '' ? null : num(val)); }
     case 'list-f': if (!listCan()) { noRight('change this list'); return render(); } return listEdit(d.w, L => { const x = L.find(y => y.id === d.id); if (x) x[d.f] = val.trim(); });
     case 'rmt-p': { if (!can.actuals()) { noRight('enter prices'); return render(); } const v = val.trim(); if (v !== '' && !(num(v) > 0)) { toast('Enter a price above 0, or leave it empty.'); return render(); }
