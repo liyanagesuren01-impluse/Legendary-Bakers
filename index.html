@@ -289,6 +289,7 @@ section[id^="ovs"] { scroll-margin-top: 150px; }
   .ovpdf * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .opsu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; } .opsu .tick { font-size: 13px; }
+.mgrframe{width:100%;height:75vh;border:0;background:#fff}
 </style><script src="config.js"></script></head><body><div id="app"></div><script>
 'use strict';
 /* =====================================================================
@@ -1509,6 +1510,7 @@ function render() {
   if (ui.booting) { app.innerHTML = '<p style="padding:20px">Loading the Legendary Planner…</p>'; return; }
   if (ui.firstRun) { app.innerHTML = firstRunHtml(); return; }
   if (!ui.gate) { app.innerHTML = gateHtml(); return; }
+  if (ui.gate === 'mgr') { if (!CFG()) { app.innerHTML = '<p style="padding:20px">Loading…</p>'; return; } app.innerHTML = mgrHtml(); return; }
   if (Store.mode === 'remote' && Store.session.roleChecked && !Store.session.role && !Store.session.legacy) { app.innerHTML = noRoleHtml(); return; }
   if (!CFG()) { app.innerHTML = '<p style="padding:20px">Loading…</p>'; return; }
   const ms = months(), selM = selectableMonths(); if (!ui.ym || !selM.includes(ui.ym)) ui.ym = ms.includes(thisYm()) ? thisYm() : ms[0];
@@ -2017,6 +2019,11 @@ const itemsOf = t => t.items && t.items.length ? t.items : [{ id: 'main', text: 
 const eventDone = t => itemsOf(t).every(i => i.done);
 const nextDue = t => itemsOf(t).filter(i => !i.done && i.due).map(i => i.due).sort()[0] || t.due || '';
 const owners = () => ((Store.get('owners') || {}).list || []).slice().sort((a, b) => a.localeCompare(b));
+// Branch people (training copy): an owner who is a branch manager or regional manager, with WhatsApp and a PIN for their page.
+const BPK = { bm: 'Branch manager', rm: 'Regional manager' };
+const bpAll = () => (Store.get('bpeople') || {}).byName || {};
+const bpOf = name => bpAll()[name] || null;
+const mgrItems = name => allTasks().flatMap(t => itemsOf(t).filter(i => !i.legacy && (i.owner || '') === name).map(i => ({ ev: t, ...i })));
 // Every open task in scope, flattened (for overdue lists and the owner view).
 const openItems = (all = false) => allTasks().filter(t => all || inScope(t.unit)).flatMap(t => itemsOf(t).filter(i => !i.done).map(i => ({ ev: t, ...i })));
 function timing(due, doneAt) {
@@ -2033,12 +2040,13 @@ VIEWS.decisions = {
     const T = allTasks().filter(x => inScope(x.unit)), d = allDecs().filter(x => x.status === 'open' && inScope(x.unit));
     const b = (id, l, n) => `<button class="btn${ui.decTab === id ? ' primary' : ''}" style="width:100%;text-align:left;margin-bottom:6px" data-act="dectab" data-v="${id}">${l}${n != null ? ` <span class="pill">${n}</span>` : ''}</button>`;
     return `<h2>Tasks & Actions</h2><p class="note">${esc(scopeName(ui.scope))}</p><div style="margin-top:10px">${b('pending', 'Pending events', T.filter(x => !eventDone(x)).length)}${b('owner', 'Tasks by owner', openItems(true).length)}${b('done', 'Completed events', T.filter(eventDone).length)}${b('decide', 'Decisions to be taken', d.length)}${b('new', '+ Create a new event')}</div>
-      <div class="lv-h">Owners</div><p class="note">${owners().length ? esc(owners().join(', ')) : 'None yet: add one from any owner box.'}</p>`;
+      ${b('bp', 'Branch people')}<div class="lv-h">Owners</div><p class="note">${owners().length ? esc(owners().join(', ')) : 'None yet: add one from any owner box.'}</p>`;
   },
   main() {
     const T = allTasks().filter(x => inScope(x.unit));
     if (ui.decTab === 'new') return newEventCard();
     if (ui.decTab === 'owner') return ownerCard();
+    if (ui.decTab === 'bp') return bpCard();
     if (ui.decTab === 'done') {
       const done = T.filter(eventDone).map(t => ({ t, at: itemsOf(t).map(i => i.doneAt || '').sort().pop(), due: itemsOf(t).map(i => i.due || '').sort().pop() || t.due })).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
       return `<div class="card"><h2>Completed events</h2>${done.length ? `<div class="tw"><table class="zebra"><thead><tr><th>Event</th><th class="l">Where</th><th>Tasks</th><th class="dt">Scheduled</th><th class="dt">Completed</th><th>Timing</th><th></th></tr></thead><tbody>${done.map(({ t, at, due }) => `<tr><td class="l" style="white-space:normal">${esc(t.title)}</td><td class="l">${esc(t.where || '')}</td><td>${itemsOf(t).length}</td><td class="dt">${fmtDate(due)}</td><td class="dt">${fmtDate(at)}</td><td>${esc(timing(due, at))}</td><td><button class="btn sm" data-act="ev-reopen" data-key="${t.key}">Reopen</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">No completed events yet.</p>'}</div>`;
@@ -2053,7 +2061,7 @@ VIEWS.decisions = {
     return `<div class="card"><h2>Pending events</h2>${P.length ? `<div class="list">${P.map(t => {
       const its = itemsOf(t), nd = nextDue(t), late = nd && nd < todayStr(), open = ui.openTask === t.key, nDone = its.filter(i => i.done).length;
       return `<div class="item"><div class="btns" style="justify-content:space-between"><span class="t">${esc(t.title)}</span><button class="btn sm" data-act="task-open" data-key="${t.key}">${open ? 'Close' : 'Open'}</button></div>
-        <div class="meta"><span>${esc(t.where || '')}</span><span>${nDone} of ${its.length} task${its.length > 1 ? 's' : ''} done</span><span${late ? ' class="neg"' : ''}>next due ${fmtDate(nd)}${late ? ' · overdue' : ''}</span><span>${esc([...new Set(its.filter(i => !i.done).map(i => i.owner).filter(Boolean))].join(', ') || 'no owner yet')}</span><span>${esc(t.source === 'auto' ? 'from the planner' : t.source === 'decision' ? 'from a decision' : 'added by hand')}</span></div>
+        <div class="meta"><span>${esc(t.where || '')}</span><span>${nDone} of ${its.length} task${its.length > 1 ? 's' : ''} done</span><span${late ? ' class="neg"' : ''}>next due ${fmtDate(nd)}${late ? ' · overdue' : ''}</span>${its.some(i => i.reported && !i.done) ? `<span class="pill">📩 ${its.filter(i => i.reported && !i.done).length} reported done: confirm</span>` : ''}<span>${esc([...new Set(its.filter(i => !i.done).map(i => i.owner).filter(Boolean))].join(', ') || 'no owner yet')}</span><span>${esc(t.source === 'auto' ? 'from the planner' : t.source === 'decision' ? 'from a decision' : 'added by hand')}</span></div>
         ${open ? eventEditor(t, its) : ''}</div>`;
     }).join('')}</div>` : '<p class="note">No pending events.</p>'}</div>`;
   },
@@ -2066,15 +2074,26 @@ function eventEditor(t, its) {
       <td class="l"><input class="txt si" style="min-width:220px" id="it-${n}-si" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="si" value="${esc(i.si || '')}" placeholder="සිංහලෙන් (optional)"></td>
       <td class="l">${ownerSelect(`it-${n}-owner`, i.owner, `data-ch="it-field" data-key="${k}" data-n="${n}" data-f="owner"`)}</td>
       <td><input type="date" class="txt" id="it-${n}-due" data-ch="it-field" data-key="${k}" data-n="${n}" data-f="due" value="${esc(i.due || '')}"></td>
-      <td><input type="checkbox" data-ch="it-done" data-key="${k}" data-n="${n}" ${i.done ? 'checked' : ''} aria-label="Done"> ${i.done ? `<span class="note">${fmtDate(i.doneAt)}</span>` : ''}</td>
+      <td><input type="checkbox" data-ch="it-done" data-key="${k}" data-n="${n}" ${i.done ? 'checked' : ''} aria-label="Done"> ${i.done ? `<span class="note">${fmtDate(i.doneAt)}</span>` : i.reported ? `<span class="pill" title="${esc(i.reported.note || '')}">📩 reported ${fmtDate(i.reported.at)}</span> <button class="btn sm" data-act="it-unrep" data-key="${k}" data-n="${n}" title="Not done: send back">Send back</button>` : ''}</td>
       <td>${its.length > 1 ? `<button class="btn sm danger" data-act="it-del" data-key="${k}" data-n="${n}" title="Remove this task">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="btns" style="margin-top:8px">${itemsList('it-items')}<button class="btn" data-act="it-add" data-key="${k}">+ Add a task</button><button class="btn danger" data-act="task-del" data-key="${k}">Delete event (operations head)</button></div>
     <p class="note">Ticking a task done needs the admin password. The event closes when every task is done.</p>`;
 }
+const legWaLink = (num, rows, who) => `https://wa.me/${String(num).replace(/[^\d]/g, '').replace(/^0/, '94')}?text=${encodeURIComponent(`*LEGENDARY – කළ යුතු වැඩ (Tasks)*\n${who}\n${fmtDate(todayStr())}\n\n${rows.map(i => `• ${i.si || i.text}\n   අවසන් දිනය (Deadline): ${fmtDate(i.due)}${i.due && i.due < todayStr() ? ' — ප්‍රමාදයි (overdue)' : ''}`).join('\n')}\n\nකරුණාකර නියමිත දිනට පෙර සම්පූර්ණ කර මෙහෙයුම් ප්‍රධානියාට දන්වන්න.\n(Please complete these and inform the Operations Head.)`)}`;
+function bpCard() {
+  const all = bpAll(), names = owners(), c = CFG(), dis = isUnlocked() ? '' : 'disabled';
+  return `<div class="card"><h2>Branch people</h2><p class="note">Owners who are branch managers or regional managers. Give them a WhatsApp number to send their tasks, and a PIN so they can open their own page from the start screen ("Branch or regional manager"): their tasks with a tick when done, and the Sinhala budget and budget-vs-actual you publish (Budgets › Publish to managers). Training copy: the PIN only keeps casual visitors out. Changing this needs the admin password.</p>
+    ${names.length ? `<div class="tw"><table class="zebra"><thead><tr><th class="l">Owner</th><th class="l">Role</th><th class="l">Branch or region</th><th class="l">WhatsApp</th><th class="l">PIN</th><th>Open tasks</th></tr></thead><tbody>
+    ${names.map((n, i) => { const x = all[n] || {}; return `<tr><td class="l">${esc(n)}</td><td class="l"><select id="bp-k-${i}" data-ch="bp-f" data-name="${esc(n)}" data-f="kind" ${dis}><option value="">— not a manager —</option>${Object.entries(BPK).map(([k, l]) => `<option value="${k}"${x.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td class="l">${x.kind ? `<select id="bp-w-${i}" data-ch="bp-f" data-name="${esc(n)}" data-f="where" ${dis}><option value="">— choose —</option>${x.kind === 'bm' ? c.units.map(u => `<option value="${u.id}"${x.unit_id === u.id ? ' selected' : ''}>${esc(u.name)}</option>`).join('') : c.regions.map(r => `<option value="${r.id}"${x.region_id === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}</td>
+      <td class="l">${x.kind ? `<input class="txt" style="width:130px" id="bp-wa-${i}" data-ch="bp-f" data-name="${esc(n)}" data-f="wa" value="${esc(x.wa || '')}" placeholder="0771234567" ${dis}>` : ''}</td>
+      <td class="l">${x.kind ? `${x.pinHash ? '✓ set' : '<span class="note">none</span>'} <button class="btn sm" data-act="bp-pin" data-name="${esc(n)}" ${dis}>${x.pinHash ? 'Change' : 'Set'} PIN</button>` : ''}</td>
+      <td>${openItems(true).filter(it => (it.owner || '') === n).length}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">No owners yet: add one from the owner box of any task.</p>'}</div>`;
+}
 function ownerCard() {
   const list = owners(), sel = ui.ownerSel && list.includes(ui.ownerSel) ? ui.ownerSel : list[0] || '';
   const rows = openItems(true).filter(i => (i.owner || '') === sel).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
-  return `<div class="card"><header><h2>Tasks by owner${sel ? ' · ' + esc(sel) : ''}</h2><span class="note">All branches and regions</span><label class="note">Owner <select id="own-sel" data-ch="ownersel">${list.map(o => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label></header>
+  return `<div class="card"><header><h2>Tasks by owner${sel ? ' · ' + esc(sel) : ''}</h2><span class="note">All branches and regions</span>${sel && bpOf(sel) && bpOf(sel).wa && rows.length ? `<a class="btn sm" target="_blank" rel="noopener" href="${legWaLink(bpOf(sel).wa, rows, sel)}">WhatsApp these ${rows.length} to ${esc(sel)}</a>` : ''}<label class="note">Owner <select id="own-sel" data-ch="ownersel">${list.map(o => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label></header>
     ${!list.length ? '<p class="note">No owners yet. Add owners from the owner box of any task.</p>' : rows.length ? `<div class="tw"><table class="zebra"><thead><tr><th class="l">Budget item</th><th>Task</th><th class="l">Event</th><th class="l">Where</th><th class="dt">Due</th><th>Status</th></tr></thead><tbody>
       ${rows.map(i => { const late = i.due && i.due < todayStr(); return `<tr><td class="l">${esc(i.item || '')}</td><td class="l" style="white-space:normal">${esc(i.text)}</td><td class="l" style="white-space:normal">${esc(i.ev.title)}</td><td class="l">${esc(i.ev.where || '')}</td><td class="dt">${fmtDate(i.due)}</td><td${late ? ' class="neg"' : ''}>${late ? esc(timing(i.due)) : 'Pending'}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="note">${rows.length} pending task${rows.length > 1 ? 's' : ''}. Use Print, PDF or Excel above to send this list.</p>` : `<p class="note">${esc(sel)} has no pending tasks.</p>`}</div>`;
@@ -2171,7 +2190,7 @@ VIEWS.budgets = {
     const Ls = ms.map(m => scopeL(sc, m, kindOf(m))), T = sumL(Ls.filter(Boolean));
     const mixed = b && ms.some(m => !inB(m)), same = b && ms.length === b.months.length && ms.every(inB);
     const head = `<div class="card"><header><div><h2>${same ? 'Budget' : b && !mixed ? 'Budget' : b && ms.some(inB) ? 'Budget and plan' : 'Plan'} · ${perLabel('bud')}</h2><p class="note">${b ? `Approved budget: <b>${esc(b.name)}</b> (${monthLabel(b.months[0])} – ${monthLabel(b.months[b.months.length - 1])}), approved ${fmtDate(b.approvedAt)}${b.approvedBy ? ' by ' + esc(b.approvedBy) : ''}, locked. ` : 'No approved budget yet: below is the Monthly plan for the chosen months. '}${esc(scopeName(sc))}.</p></div>
-      <div class="btns"><button class="btn" data-act="print-budget">Print (with tasks)</button><button class="btn" data-act="print-budget-si">Print in Sinhala · සිංහලෙන්</button>${online() && !isApprover() ? '<span class="note">Budgets are approved by the super admin or the operations head.</span>' : same ? '<button class="btn primary" data-act="approve">Approve a new budget</button>' : `<button class="btn primary" data-act="approve">${b ? 'Replace the budget with the plan for ' : 'Approve the plan as the budget for '}${perLabel('bud')}</button>`}</div></header>
+      <div class="btns"><button class="btn" data-act="print-budget">Print (with tasks)</button><button class="btn" data-act="print-budget-si">Print in Sinhala · සිංහලෙන්</button>${isApprover() ? `<button class="btn" data-act="mgr-publish" title="Sends the Sinhala budget and budget-vs-actual pages to the branch and regional managers. Each sees only their own branch or region.">Publish to managers</button>` : ''}${online() && !isApprover() ? '<span class="note">Budgets are approved by the super admin or the operations head.</span>' : same ? '<button class="btn primary" data-act="approve">Approve a new budget</button>' : `<button class="btn primary" data-act="approve">${b ? 'Replace the budget with the plan for ' : 'Approve the plan as the budget for '}${perLabel('bud')}</button>`}</div></header>
       ${mixed ? `<div class="callout warn">Months outside the approved budget (${ms.filter(m => !inB(m)).map(monthLabel).join(', ')}) show the plan.</div>` : ''}
       <p class="note">Branch manager pay is inside branch overheads, regional manager pay inside back office staff, chef pay inside production staff.</p></div>`;
     const table = `<div class="card"><header><h2>${b && !mixed ? 'Budget' : b ? 'Budget and plan' : 'Plan'} · ${perLabel('bud')}${ui.daily ? ' · per day' : ''}</h2>${daySeg()}</header>${monthlyTable(Ls, T, { staff: true, rest: scopeAllRest(sc), months: ms })}</div>`;
@@ -2507,7 +2526,7 @@ VIEWS.variance = {
     return `<h2>Reports</h2><div class="list" style="margin-top:8px">${VAR_REPORTS.map(([n, l]) => `<label class="tick" style="font-size:13.5px;color:var(--ink)"><input type="radio" name="vr" data-ch="varrep" value="${n}" ${ui.varRep === n ? 'checked' : ''}> ${n}. ${esc(l)}</label>`).join('')}</div>
       ${perPicker('var', 'Months')}
       <div class="lv-h">Printing</div><label class="tick" style="font-size:13px;color:var(--ink)"><input type="checkbox" data-ch="varsep" ${ui.varSep ? 'checked' : ''}> Also print each branch on its own page</label>
-      <div class="btns" style="margin-top:8px"><button class="btn primary" data-act="print-var">Print this report</button></div>
+      <div class="btns" style="margin-top:8px"><button class="btn primary" data-act="print-var">Print this report</button>${isApprover() ? `<button class="btn" data-act="mgr-publish">Publish to managers (Sinhala)</button>` : ''}</div>
       <div class="lv-h">Alert levels</div><p class="note">Watch beyond ${al.amber}% off, Act beyond ${al.red}% off (Set-up › Benchmarks).</p>
       <p class="note">Benchmark P&L = this month's actual sales with the benchmark ratios applied.</p>`;
   },
@@ -2589,7 +2608,7 @@ const SI_ROWS = [
   [['capex'], 'ප්‍රාග්ධන වියදම් (උපකරණ ආදිය)', '', true],
   [['pac'], 'ප්‍රාග්ධන වියදම් පසු ලාභය', 'total']];
 function siTiming(due) { if (!due) return SI.open; const d = Math.round((new Date(todayStr() + 'T00:00:00') - new Date(due + 'T00:00:00')) / 864e5); return d > 0 ? SI.late(d) : SI.open; }
-function siBudgetDoc(s, ms, kindOf, b) {
+function siBudgetDoc(s, ms, kindOf, b, opt = {}) {
   const Ls = ms.map(m => scopeL(s, m, kindOf(m))), T = sumL(Ls.filter(Boolean)), cols = [...Ls, ...(ms.length > 1 ? [T] : [])];
   const v = (L, ks) => L ? sum(ks.map(k => getV(L, k) || 0)) : null;
   const rows = SI_ROWS.filter(([ks, , , opt]) => !opt || cols.some(L => L && Math.abs(v(L, ks)) >= 0.5));
@@ -2601,8 +2620,47 @@ function siBudgetDoc(s, ms, kindOf, b) {
   const TK = budgetTasks(s, ms, true), lab = g => g === 'early' ? SI.early(monthLabel(ms[0])) : g === 'none' ? SI.nodate : monthLabel(g);
   const tasks = TK.length ? `<table class="zebra sitab"><thead><tr><th class="l">${SI.task}</th><th class="l">${SI.event}</th><th class="l">${SI.owner}</th><th>${SI.due}</th><th class="l">${SI.status}</th></tr></thead><tbody>
     ${TK.map(({ g, rows }) => `<tr class="total"><td class="l" colspan="5">${esc(lab(g))}</td></tr>` + rows.map(({ t, i, due }) => `<tr><td class="l" style="white-space:normal">${esc(i.si || i.text || t.title)}</td><td class="l" style="white-space:normal">${esc(t.si || t.title)}</td><td class="l">${esc(i.owner || '')}</td><td>${fmtDate(due)}</td><td class="l">${i.done ? `✓ ${SI.done} ${fmtDate(i.doneAt)}` : siTiming(due)}</td></tr>`).join('')).join('')}</tbody></table>` : `<p class="note">${SI.none}</p>`;
-  return { bare: true, cls: 'si sipage', title: '', meta: '', html: `<h1>${SI.budget} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(b.name) : SI.plan} · ${esc(perLabel('bud'))} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>${table}<h2 class="sih2">${SI.tasks}</h2>${tasks}` };
+  return { bare: true, cls: 'si sipage', title: '', meta: '', html: `<h1>${SI.budget} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(b.name) : SI.plan} · ${esc(perLabel('bud'))} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>${table}${opt.noTasks ? '' : `<h2 class="sih2">${SI.tasks}</h2>${tasks}`}` };
 }
+// ---------- Budget vs actual in Sinhala (for branch and regional managers) ----------
+const SIV = { title: 'අයවැය සහ සත්‍ය', bud: 'අයවැය', act: 'සත්‍ය', diff: 'වෙනස', pct: '%', month: m => `${m} මාසය`, sofar: (a, b) => `මෙතෙක් (${a} – ${b})`,
+  none: 'මෙම අයවැය කාලයට තවම සත්‍ය සංඛ්‍යා නැත.', legend: 'කොළ = අයවැයට වඩා හොඳයි · රතු = අවධානය යොමු කරන්න (විකුණුම් සහ ලාභ අඩුයි, නැතහොත් වියදම් වැඩියි).' };
+function siVarDoc(s, b) {
+  const all = b ? b.months : perMonths('bud'), kindOf = m => b && b.months.includes(m) && scopeL(s, m, 'budget') ? 'budget' : 'plan';
+  const ms = all.filter(m => m <= thisYm() && scopeL(s, m, 'actual') && (s.kind !== 'unit' || !isIncomplete(unitById(s.id), m)));
+  const head = `<h1>${SIV.title} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(b.name) : SI.plan} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>`;
+  if (!ms.length) return { bare: true, cls: 'si sipage', title: '', meta: '', html: head + `<p class="note">${SIV.none}</p>` };
+  const v = (L, ks) => L ? sum(ks.map(k => getV(L, k) || 0)) : null;
+  const table = (label, mm) => {
+    const B = sumL(mm.map(m => scopeL(s, m, kindOf(m))).filter(Boolean)), A = sumL(mm.map(m => scopeL(s, m, 'actual')).filter(Boolean));
+    const rows = SI_ROWS.filter(([ks, , , opt]) => !opt || Math.abs(v(B, ks)) >= 0.5 || Math.abs(v(A, ks)) >= 0.5);
+    const pre = (t, k) => t === 'total' ? (k === 'sales' ? '' : '= ') : t === 'inc' ? '(+) ' : '(−) ';
+    return `<h2 class="sih2">${label}</h2><div class="tw"><table class="zebra sitab"><thead><tr><th class="l">${SI.line}</th><th>${SIV.bud}</th><th>${SIV.act}</th><th>${SIV.diff}</th><th>${SIV.pct}</th></tr></thead><tbody>
+      ${rows.map(([ks, lab, t]) => { const x = v(B, ks), y = v(A, ks), d = y - x, up = t === 'total' || t === 'inc', cls = Math.abs(d) < 0.5 ? '' : (d > 0) === up ? 'good' : 'bad';
+        return `<tr class="${t || ''}"><td class="l">${pre(t, ks[0])}${lab}</td><td>${full(x)}</td><td>${full(y)}</td><td class="${cls}">${d > 0 ? '+' : ''}${full(d)}</td><td class="${cls}">${x ? (d > 0 ? '+' : '') + pct(d / Math.abs(x), 1) : '—'}</td></tr>`; }).join('')}
+      <tr><td class="l">${SI.npPct}</td><td>${B.sales ? pct(B.np / B.sales, 1) : '—'}</td><td>${A.sales ? pct(A.np / A.sales, 1) : '—'}</td><td></td><td></td></tr></tbody></table></div>`;
+  };
+  const last = ms[ms.length - 1];
+  return { bare: true, cls: 'si sipage', title: '', meta: '', html: head + table(SIV.month(monthLabel(last)), [last]) + (ms.length > 1 ? table(SIV.sofar(monthLabel(ms[0]), monthLabel(last)), ms) : '') + `<p class="note">${SIV.legend}</p>` };
+}
+// "Publish to managers": a ready-made Sinhala copy for each branch (its manager) and each region (its regional manager).
+// Managers see only these copies, never the planner's figures. Manager pay stays folded into overheads, as on every print.
+function mgrBuildPages() {
+  const b = currentBudget(), ms = b ? b.months : perMonths('bud'), kindOf = m => b && b.months.includes(m) ? 'budget' : 'plan';
+  const page = docs => docs.map(d => `<div class="pdoc">${d.html}</div>`).join('');
+  const out = [];
+  withFolded(() => {
+    const us = CFG().units.filter(u => ms.some(m => openIn(u, m)));
+    for (const u of us) { const s = { kind: 'unit', id: u.id };
+      out.push({ scope: 'u:' + u.id, kind: 'bud', title: u.name, html: page([siBudgetDoc(s, ms, kindOf, b, { noTasks: true })]) });
+      out.push({ scope: 'u:' + u.id, kind: 'var', title: u.name, html: page([siVarDoc(s, b)]) }); }
+    for (const r of CFG().regions) { const s = { kind: 'region', id: r.id }, ru = us.filter(u => u.regionId === r.id); if (!ru.length) continue;
+      out.push({ scope: 'r:' + r.id, kind: 'bud', title: r.name, html: page([siBudgetDoc(s, ms, kindOf, b, { noTasks: true }), ...ru.map(u => siBudgetDoc({ kind: 'unit', id: u.id }, ms, kindOf, b, { noTasks: true }))]) });
+      out.push({ scope: 'r:' + r.id, kind: 'var', title: r.name, html: page([siVarDoc(s, b), ...ru.map(u => siVarDoc({ kind: 'unit', id: u.id }, b))]) }); }
+  });
+  return { pages: out, budget: b ? b.name : 'Plan (no approved budget)', units: out.filter(x => x.scope.startsWith('u:')).length / 2, regions: out.filter(x => x.scope.startsWith('r:')).length / 2 };
+}
+const MGR_CSS = `body{font-family:'Noto Sans Sinhala','Iskoola Pota','Nirmala UI',system-ui,sans-serif;color:#16201d;margin:12px;font-size:14px}h1{font-size:18px;margin:0 0 2px}.meta{color:#5b6662;font-size:12px;margin-bottom:8px}h2,.sih2{font-size:15px;margin:14px 0 6px}table{border-collapse:collapse;width:100%;margin-bottom:10px}td,th{border-bottom:1px solid #d6dad3;padding:4px 6px;text-align:right;white-space:nowrap}th{background:#eceee9;font-weight:600}td.l,th.l{text-align:left;white-space:normal}tr.total td{font-weight:700;background:#f7f7f2}.neg{color:#c0362f}.good{color:#0a7a3a;font-weight:600}.bad{color:#c0362f;font-weight:600}.note{color:#5b6662;font-size:12px}.pdoc{margin-bottom:26px;padding-bottom:10px;border-bottom:2px solid #d6dad3}.tw{overflow-x:auto}`;
 async function printBudgetSi() {
   if (!document.getElementById('si-font')) { const l = document.createElement('link'); l.id = 'si-font'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap'; document.head.appendChild(l); }
   try { await Promise.race([document.fonts.load('16px "Noto Sans Sinhala"', 'අයවැය'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* the built-in Sinhala font is used */ }
@@ -5693,6 +5751,13 @@ document.addEventListener('click', async e => {
     case 'actview': ui.actView = d.v; return go();
     case 'acttype': ui.actType = d.v; ui.actPeriod = null; return go();
     case 'dectab': ui.decTab = d.v; return go();
+    case 'bp-pin': { if (!isUnlocked()) return toast('Setting a PIN needs the admin password.'); const pin = await askText(`PIN for ${d.name} (4 to 8 digits)`, ''); if (pin == null) return; if (!/^\d{4,8}$/.test(pin.trim())) return toast('Use 4 to 8 digits.');
+      const h = await sha256(PIN_SALT + 'mgr:' + d.name + ':' + pin.trim()); await updRec('bpeople', r => { r.byName = r.byName || {}; (r.byName[d.name] = r.byName[d.name] || {}).pinHash = h; }); toast('PIN saved. Tell ' + d.name + ' the PIN.'); return render(); }
+    case 'it-unrep': { const r0 = Store.get(d.key) || {}, it = (r0.items || [])[+d.n]; if (!it) return; const why = await askText('What is still missing? (the manager sees this)', ''); if (why == null) return;
+      await saveEvent(d.key, r => { const x = r.items[+d.n]; x.back = { at: todayStr(), note: why.trim() }; delete x.reported; }); toast('Sent back.'); return render(); }
+    case 'mgr-out': ui.mgr = null; gateSet(null); try { sessionStorage.removeItem('lgp-mgr'); } catch (e2) { /* ignore */ } return render();
+    case 'mgr-tab': ui.mgrTab = d.v; return render();
+    case 'mgr-undo': { const it = mgrItems(ui.mgr).find(i => i.ev.key === d.key && i.id === d.id); if (!it) return; await saveEvent(d.key, r => { const x = r.items.find(z => z.id === d.id); if (x) delete x.reported; }); return render(); }
     case 'wi-reset': ui[d.w] = {}; return go();
     case 'step': return stepAction(d, +d.d);
     case 'preset': { const u = unitById(d.uid); await updPlan(u, PYM(), p => { if (p[d.f]) delete p[d.f][d.k]; }); const key = `dec:chg:${u.id}:${PYM()}:${d.f === 'sales' ? 'sales' : 'rm'}.${d.k}`; const dc = Store.get(key); if (dc && dc.status !== 'tasked') await Store.del(key); return go(); }
@@ -5773,6 +5838,10 @@ document.addEventListener('click', async e => {
     case 'print-budget': return withFolded(printBudget);
     case 'print-budget-si': return printBudgetSi();
     case 'print-var': return withFolded(printVariance);
+    case 'mgr-publish': return mgrPublish();
+    case 'mgr-tick': { const it = mgrItems(ui.mgr).find(i => i.ev.key === d.key && i.id === d.id); if (!it || it.done || it.reported) return;
+      const note = await askText('කළ දේ ගැන කෙටි සටහනක් (විකල්ප) · A short note on what was done (optional)', ''); if (note == null) return render();
+      await saveEvent(d.key, r => { const x = r.items.find(z => z.id === d.id); if (x) { x.reported = { at: todayStr(), note: note.trim(), by: ui.mgr }; delete x.back; } }); toast('දැනුම් දුන්නා · Reported done. The operations head will confirm.'); return render(); }
     // Actuals
     case 'flush': { const ok = await Store.flush(); toast(ok ? 'All changes saved.' : `Still not saved. ${/Failed to fetch|NetworkError|Load failed/i.test(Store.error) || !Store.error ? 'No connection to the database' : 'Supabase answered: ' + Store.error.replace(/^Not saved: /, '').slice(0, 300)}. They are kept on this computer and will be sent again.`, 15000); return go(); }
     case 'act-submit': {
@@ -5977,6 +6046,11 @@ document.addEventListener('change', async e => {
     }
     case 'dectick': if (el.checked) return decToTask(d.key); return undoDecTask(d.key);
     case 'ev-field': return updRec(d.key, r => { r[d.f] = val; }).then(render);
+    case 'bp-f': { if (!isUnlocked()) { toast('Changing branch people needs the admin password.'); return render(); }
+      const c = CFG(); return updRec('bpeople', r => { r.byName = r.byName || {}; const x = r.byName[d.name] = r.byName[d.name] || {};
+        if (d.f === 'kind') { if (!val) delete r.byName[d.name]; else { x.kind = val; delete x.unit_id; delete x.region_id; x.place = ''; } }
+        else if (d.f === 'where') { if (x.kind === 'bm') { const u = c.units.find(z => z.id === val); x.unit_id = val; x.region_id = u ? u.regionId : ''; x.place = u ? u.name : ''; } else { const g = c.regions.find(z => z.id === val); x.region_id = val; x.place = g ? g.name : ''; } }
+        else if (d.f === 'wa') x.wa = val.trim(); }).then(render); }
     case 'ownersel': ui.ownerSel = val; return render();
     case 'owner-new-only': if (val === '__new') { const n = await addOwner(await askText('Name of the new owner')); if (n && ![...el.options].some(o => o.value === n)) el.add(new Option(n, n), el.options[el.options.length - 1]); el.value = n || ''; } return;
     case 'it-field': {
@@ -6238,12 +6312,42 @@ function recoverHtml() {
     <p class="note" id="rc-err" style="color:var(--bad)"></p><div class="btns"><button class="btn primary" type="submit">Set the new passwords</button><button class="btn" type="button" onclick="ui.recover=false;render()">Back</button></div></form>
     ${CFG() && CFG().recHash ? '' : '<p class="note" style="margin-top:10px"><b>No recovery code has been created yet.</b> Reset the passwords through Supabase instead (the SQL reset), then create a code under Set-up › Settings.</p>'}</div></div>`;
 }
+function mgrGateForm() {
+  const ppl = Object.entries((Store.get('bpeople') || {}).byName || {}).filter(([, x]) => x.kind && x.pinHash).map(([n]) => n).sort();
+  if (!ppl.length) return '<p class="note">No manager has a PIN yet (the admin sets them under Tasks & Actions › Branch people).</p>';
+  return `<form id="mgr-form"><div class="form"><label class="fld"><span>Name · නම</span><select id="mg-name">${ppl.map(n => `<option>${esc(n)}</option>`).join('')}</select></label><label class="fld"><span>PIN</span><input class="txt" type="password" id="mg-pin" inputmode="numeric" autocomplete="off"></label></div>
+    <p class="note" id="mg-err" style="color:var(--bad)"></p><div class="btns"><button class="btn primary" type="submit">Open my page · මගේ පිටුව</button></div></form>`;
+}
+// The manager's page (training copy): their own tasks, and the Sinhala pages last published.
+function mgrHtml() {
+  const name = ui.mgr, x = bpOf(name); if (!x) { ui.mgr = null; gateSet(null); return gateHtml(); }
+  const tab = ui.mgrTab || 'tasks', its = mgrItems(name), open = its.filter(i => !i.done).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')), done = its.filter(i => i.done && i.doneAt && i.doneAt >= ymAdd(thisYm(), -1) + '-01');
+  const pub = Store.get('mgrpub') || {}, pg = (pub.pages || {})[x.kind === 'bm' ? 'u:' + x.unit_id : 'r:' + x.region_id] || {};
+  const t = (k, l) => `<button class="btn${tab === k ? ' primary' : ''}" data-act="mgr-tab" data-v="${k}">${l}</button>`;
+  const row = i => { const late = !i.done && i.due && i.due < todayStr();
+    return `<div class="item"><div class="btns" style="justify-content:space-between;align-items:flex-start"><span class="t si">${esc(i.si || i.text)}${i.si && i.text ? `<div class="note">${esc(i.text)}</div>` : ''}</span>
+      ${i.done ? `<span class="pill">✓ තහවුරුයි · confirmed ${fmtDate(i.doneAt)}</span>` : i.reported ? `<span><span class="pill">📩 දැනුම් දුන්නා · reported ${fmtDate(i.reported.at)}</span> <button class="btn sm" data-act="mgr-undo" data-key="${i.ev.key}" data-id="${esc(i.id)}">Undo</button></span>` : `<label class="check"><input type="checkbox" data-act="mgr-tick" data-key="${i.ev.key}" data-id="${esc(i.id)}"> කළා · Done</label>`}</div>
+      <div class="meta"><span class="${late ? 'neg' : ''}">අවසන් දිනය · Deadline ${fmtDate(i.due)}${late ? ' · ප්‍රමාදයි (overdue)' : ''}</span><span>${esc(i.ev.title)}</span>${i.back && !i.reported && !i.done ? `<span class="neg">ආපසු එවා ඇත · Sent back: ${esc(i.back.note || '')}</span>` : ''}</div></div>`; };
+  const frame = h => h ? `<iframe class="mgrframe" sandbox="" srcdoc="${esc('<!doctype html><meta charset=utf-8><link rel=stylesheet href=https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap><style>' + MGR_CSS + '</style>' + h)}"></iframe><p class="note">Published ${fmtDate(pub.at)}${pub.by ? ' by ' + esc(pub.by) : ''}.</p>` : '<p class="note">තවම ප්‍රකාශ කර නැත · Not published yet: the operations head publishes these from the Budgets tab.</p>';
+  const body = tab === 'tasks' ? `<div class="card"><h2>මගේ වැඩ · My tasks</h2><p class="note">Tick a task when it is done; the operations head confirms it. කළ විට සලකුණු කරන්න.</p>${open.length ? `<div class="list">${open.map(row).join('')}</div>` : '<p class="note">කළ යුතු වැඩ නැත · No open tasks.</p>'}${done.length ? `<h3 style="margin-top:12px">Recently confirmed</h3><div class="list">${done.map(row).join('')}</div>` : ''}</div>`
+    : `<div class="card">${frame(tab === 'bud' ? pg.bud : pg.var)}</div>`;
+  return `<header class="top"><div class="bar"><h1>${esc(name)} · ${BPK[x.kind]}${x.place ? ' · ' + esc(x.place) : ''}</h1><div class="sync"><span class="legtag">Legendary · training copy</span><button class="btn sm" data-act="mgr-out">Sign out</button></div></div></header>
+    <main style="max-width:1100px;margin:0 auto;padding:12px"><div class="btns" style="margin-bottom:10px">${t('tasks', 'මගේ වැඩ · My tasks' + (open.length ? ` (${open.length})` : ''))}${t('bud', 'අයවැය · Budget')}${t('var', 'අයවැය සහ සත්‍ය · Budget vs actual')}</div>${body}</main>`;
+}
+async function mgrPublish() {
+  if (!isApprover()) return noRight('publish to managers');
+  const B = mgrBuildPages(), pub = Store.get('mgrpub');
+  if (!await askConfirm(`Publish the Sinhala budget (${B.budget}) and budget-vs-actual pages to the managers? ${B.units} branch page(s) and ${B.regions} region page(s); each manager sees only their own branch or region. This replaces what was published${pub && pub.at ? ' on ' + fmtDate(pub.at) : ''}.`)) return;
+  const pages = {}; B.pages.forEach(x => { (pages[x.scope] = pages[x.scope] || {})[x.kind] = x.html; });
+  await Store.set('mgrpub', { at: todayStr(), by: myRole() === 'director' ? 'admin' : 'operations head', pages }); toast(`Published: ${B.pages.length} pages.`);
+}
 function gateHtml() {
   if (ui.recover) return recoverHtml();
   return `<div class="gate"><div class="card"><h1>Legendary Planner</h1><span class="legtag">Legendary Bakers · Training copy</span>
     <p class="note">Enter the training password, or the admin password.</p>
     <form id="gate-form"><input class="txt" type="password" id="gate-pw" autocomplete="current-password" aria-label="Password" autofocus>
     <p class="note" id="gate-err" style="color:var(--bad)"></p><div class="btns"><button class="btn primary" type="submit">Open</button><button class="btn linkbtn" type="button" onclick="ui.recover=true;render()">Forgot password?</button></div></form>
+    <details style="margin-top:12px"${ui.mgrForm ? ' open' : ''}><summary class="note">Branch or regional manager · ශාඛා / කලාප කළමනාකරු</summary>${mgrGateForm()}</details>
     ${Store.mode === 'local' ? `<p class="note" style="margin-top:10px">${LIVE_BLOCKED ? '<b>config.js points to the live Salgado database, so it was ignored.</b> Put the Legendary Planner\'s own Supabase address and key in it. ' : 'Not connected to a database (config.js missing or empty): '}figures are kept in this browser only.</p>` : ''}</div></div>`;
 }
 function firstRunHtml() {
@@ -6313,6 +6417,11 @@ document.addEventListener('submit', async e => {
     if (c && h === c.pinHash) gateSet('director'); else if (c && c.opsHash && h === c.opsHash) gateSet('ops'); else { err.textContent = 'Wrong password.'; $('#gate-pw').select(); return; }
     render(); return;
   }
+  if (e.target.id === 'mgr-form') {
+    e.preventDefault(); const name = $('#mg-name').value, pin = $('#mg-pin').value.trim(), x = bpOf(name), err = $('#mg-err');
+    if (!x || !x.pinHash || await sha256(PIN_SALT + 'mgr:' + name + ':' + pin) !== x.pinHash) { err.textContent = 'Wrong PIN · PIN අංකය වැරදියි.'; return; }
+    ui.mgr = name; ui.mgrTab = 'tasks'; gateSet('mgr'); try { sessionStorage.setItem('lgp-mgr', name); } catch (e2) { /* ignore */ } return render();
+  }
   if (e.target.id === 'rec-form') {
     e.preventDefault(); const err = $('#rc-err'), code = $('#rc-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), a1 = $('#rc-a1').value, a2 = $('#rc-a2').value, t1 = $('#rc-t1').value, t2 = $('#rc-t2').value, c = CFG();
     if (!c || !c.recHash) { err.textContent = 'No recovery code has been created for this planner.'; return; }
@@ -6340,7 +6449,7 @@ document.addEventListener('submit', async e => {
   }
 });
 async function boot() {
-  try { const g = sessionStorage.getItem('lgp-gate'); if (g === 'ops' || g === 'director') ui.gate = g; } catch (e) { /* ignore */ }
+  try { const g = sessionStorage.getItem('lgp-gate'); if (g === 'ops' || g === 'director') ui.gate = g; if (g === 'mgr' && sessionStorage.getItem('lgp-mgr')) { ui.gate = 'mgr'; ui.mgr = sessionStorage.getItem('lgp-mgr'); } } catch (e) { /* ignore */ }
   if (Store.remoteConfigured()) {
     Store.mode = 'remote'; Store.session = { legacy: true, roleChecked: true, user: '', access_token: '', refresh_token: '', expires_at: Infinity };
     ui.booting = true; render();
