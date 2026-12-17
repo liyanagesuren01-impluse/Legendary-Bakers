@@ -558,7 +558,7 @@ function defaultBench() {
     bakery: { rm: { bakery: 46, bread: 48, cakes: 45, short: 46, hotkitchen: 48, rice: 50, roti: 45, tea: 45, juice: 50, biscuits: 40, buysell: 70, delivery: 50, transfer: 85 },
       wastage: 3, gaspack: 4, branchExp: 2, ss: 6, oh: 5, bm: 1.5,
       prod: { bakery: 8, short: 8, hot: 12, rice: 10, roti: 12, tea: 8, juice: 6, cakes: 6, biscuits: 6 },
-      bo: 2.5, comp: 0.5, ho: 2, rmSal: 1 },
+      oreg: 6 },
     outlet: { rm: {}, wastage: 3, gaspack: 1, delivery: 1, mgr: 2.5, staff: 6, oh: 4 },
     restaurant: { rm: 50, gaspack: 4, branchExp: 3, prod: 12, ss: 6, oh: 8 },
   };
@@ -636,16 +636,17 @@ const scopeAllRest = scope => { const us = scopeUnits(scope); return us.length >
 // discMiss[] (categories with no discount set), gp, wastage, gaspack, branchExp, gc,
 // prodS{unit}, secSales{unit} (sales its production unit makes, across the outlets it supplies), chef, prod, ss, oh (incl. maint), maint, bm, nc,
 // bo, comp, ho, rmSal, back, pbt, tax, np, capex, pac (profit after Capex)
-const COST_KEYS = ['fin', 'rm', 'tr', 'wastage', 'gaspack', 'branchExp', 'capex', 'maint', 'prod', 'chef', 'ss', 'inc', 'oh', 'bm', 'ohbm', 'borm', 'bo', 'comp', 'ho', 'rmSal', 'oreg', 'back', 'tax'];
-const isCostKey = k => COST_KEYS.includes(k) || k.startsWith('rmC.') || k.startsWith('trC.') || k.startsWith('prodS.') || k.startsWith('incS.');
-function blankL() { return { sales: 0, salesC: {}, osales: 0, osalesC: {}, supC: {}, supV: 0, trFromC: {}, discMiss: [], rm: 0, rmC: {}, tr: 0, trC: {}, gp: 0, wastage: 0, gaspack: 0, branchExp: 0, capex: 0, maint: 0, gc: 0, prodS: {}, chef: 0, prod: 0, ss: 0, inc: 0, incS: {}, oh: 0, bm: 0, nc: 0, bo: 0, comp: 0, ho: 0, rmSal: 0, oreg: 0, back: 0, fin: 0, pbt: 0, tax: 0, np: 0, pac: 0, secSales: {}, n: 0 }; }
+const COST_KEYS = ['fin', 'rm', 'tr', 'wastage', 'gaspack', 'branchExp', 'capex', 'maint', 'prod', 'chef', 'ss', 'inc', 'oh', 'bm', 'ohbm', 'borm', 'xo', 'bo', 'comp', 'ho', 'rmSal', 'oreg', 'back', 'tax'];
+const isCostKey = k => COST_KEYS.includes(k) || k.startsWith('xoC.') || k.startsWith('rmC.') || k.startsWith('trC.') || k.startsWith('prodS.') || k.startsWith('incS.');
+function blankL() { return { sales: 0, salesC: {}, osales: 0, osalesC: {}, supC: {}, supV: 0, trFromC: {}, discMiss: [], rm: 0, rmC: {}, tr: 0, trC: {}, gp: 0, wastage: 0, gaspack: 0, branchExp: 0, capex: 0, maint: 0, gc: 0, prodS: {}, chef: 0, prod: 0, ss: 0, inc: 0, incS: {}, oh: 0, ohB: {}, bm: 0, xo: 0, xoC: {}, nc: 0, bo: 0, comp: 0, ho: 0, rmSal: 0, oreg: 0, back: 0, fin: 0, pbt: 0, tax: 0, np: 0, pac: 0, secSales: {}, n: 0 }; }
 function finalize(L, u) {
   L.sales = sum(Object.values(L.salesC)); L.rm = sum(Object.values(L.rmC)); L.tr = sum(Object.values(L.trC || {}));
   L.osales = sum(Object.values(L.osalesC || {})); L.supV = sum(Object.values(L.supC || {}));
   L.gp = L.sales + L.osales - L.rm - L.tr; L.gc = L.gp - L.wastage - L.gaspack - L.branchExp;
   L.prod = sum(Object.values(L.prodS)) + L.chef;
   L.inc = sum(Object.values(L.incS || {}));                    // staff incentives paid this month (for last month's performance)
-  L.nc = L.gc - L.prod - L.ss - L.inc - L.oh - L.bm; L.back = L.bo + L.comp + L.ho + L.rmSal + num(L.oreg); L.pbt = L.nc - L.back - (L.fin || 0);
+  L.xo = sum(Object.values(L.xoC || {}));                  // a cost outside the usual lines (description + amount), after branch overheads
+  L.nc = L.gc - L.prod - L.ss - L.inc - L.oh - L.bm - L.xo; L.back = L.bo + L.comp + L.ho + L.rmSal + num(L.oreg); L.pbt = L.nc - L.back - (L.fin || 0);
   L.tax = u ? Math.max(0, L.pbt) * num(CFG().tax.corp) / 100 : L.tax; L.np = L.pbt - L.tax; L.pac = L.np - (L.capex || 0); L.n = 1;
   return L;
 }
@@ -690,12 +691,13 @@ function getV(L, k) {
 function lineLabel(k) {
   const M = { sales: 'Sales', osales: 'Outlet sales (to outlets, after discount)', rev: 'Sales incl. outlet sales', rm: 'Raw material cost', tr: 'Purchases from main branch', gp: 'Gross profit', wastage: 'Wastage', gaspack: 'Gas & packing', branchExp: 'Branch expenses', capex: 'Capex', maint: 'of which Maintenance',
     gc: 'Gross contribution', prod: 'Production staff', chef: 'of which Chef', ss: 'Sales & service staff', inc: 'Staff incentives', oh: 'Branch overheads', bm: 'Branch manager', ohbm: 'Branch overheads', borm: 'Back office staff', pac: 'Profit after Capex', nc: 'Net contribution',
-    bo: 'Back office staff', comp: 'Compliance cost', ho: 'HO fees', rmSal: 'Regional manager salary', oreg: 'Other regional cost', back: 'Back office cost', fin: 'Finance cost', pbt: 'Profit before tax', tax: 'Corporate tax', np: 'Net profit' };
+    xo: 'Other costs', bo: 'Back office staff (old)', comp: 'Compliance cost (old)', ho: 'HO fees (old)', rmSal: 'Regional manager salary (old)', oreg: 'Regional costs', back: 'Regional costs', fin: 'Finance cost', pbt: 'Profit before tax', tax: 'Corporate tax', np: 'Net profit' };
   if (k.startsWith('salesC.')) return catById(k.slice(7)).name;
   if (k.startsWith('rmC.')) return catById(k.slice(4)).name;
   if (k.startsWith('trC.')) return catById(k.slice(4)).name;
   if (k.startsWith('prodS.')) return secById(k.slice(6)).name;
   if (k.startsWith('incS.')) return INC_TYPES[k.slice(5)] || k;
+  if (k.startsWith('xoC.')) return k.slice(4);
   return M[k] || k;
 }
 const rowPrefix = r => r.t === 'total' ? (r.k === 'sales' ? '' : '= ') : r.t === 'sub' ? '' : r.t === 'inc' ? '(+) ' : '(−) ';
@@ -713,8 +715,9 @@ function plRows(opts = {}) {
   add('ss');
   add('inc'); if (!opts.staff) INC_TYPE_KEYS.filter(t => (L.incS || {})[t]).forEach(t => add('incS.' + t, 'sub')); // one figure when manager pay is folded (prints, meetings)
   if (opts.staff) { add('ohbm'); if (L.maint) add('maint', 'sub'); } else { add('oh'); if (L.maint) add('maint', 'sub'); add('bm'); }
+  if (Math.abs(L.xo || 0) >= 0.5) { const xn = Object.keys(L.xoC || {}).filter(n => Math.abs(L.xoC[n]) >= 0.5); add('xo', '', xn.length === 1 ? { label: xn[0] } : {}); if (xn.length > 1) xn.forEach(n => add('xoC.' + n, 'sub')); }
   if (!opts.rest) add('nc', 'total');
-  if (opts.staff) { add('borm'); add('comp'); add('ho'); } else { add('bo'); add('comp'); add('ho'); add('rmSal'); } if (Math.abs(L.oreg || 0) >= 0.5) add('oreg');
+  add('back'); // regional costs: one line (the region's own headings, shared out)
   if (Math.abs(L.fin || 0) >= 0.5) add('fin'); add('pbt', 'total'); add('tax'); add('np', 'total'); add('capex'); add('pac', 'total');
   return R;
 }
@@ -743,8 +746,9 @@ function ratioRows(L, opts = {}) {
   Object.keys(L.prodS).filter(s => L.prodS[s]).forEach(s => r('prodS.' + s, '  Production · ' + secById(s).name + ' (of the sales it makes)', L.prodS[s]));
   r('ss', 'Sales & service staff (of own sales)', L.ss); if (L.inc) r('inc', 'Staff incentives', L.inc);
   if (opts.staff ?? foldPay()) r('ohbm', 'Branch overheads', L.oh + L.bm); else { r('oh', 'Branch overheads', L.oh); r('bm', 'Branch manager', L.bm); }
+  if (L.xo) r('xo', 'Other costs', L.xo);
   if (!opts.rest) r('nc', 'Net contribution', L.nc);
-  r('back', 'Back office cost', L.back); if (L.fin) r('fin', 'Finance cost', L.fin); r('pbt', 'Profit before tax', L.pbt); r('np', 'Net profit', L.np); r('pac', 'Profit after Capex', L.pac);
+  r('back', 'Regional costs', L.back); if (L.fin) r('fin', 'Finance cost', L.fin); r('pbt', 'Profit before tax', L.pbt); r('np', 'Net profit', L.np); r('pac', 'Profit after Capex', L.pac);
   return R;
 }
 
@@ -756,15 +760,22 @@ const Engine = {
   clear() { this.memo.clear(); },
   m(key, fn) { if (this.memo.has(key)) return this.memo.get(key); const v = fn(); this.memo.set(key, v); return v; },
 };
-const BASE_LINES = ['wastage', 'gaspack', 'branchExp', 'ss', 'oh', 'bm', 'chef', 'bo', 'comp', 'ho', 'rmSal', 'oreg', 'fin'];
+const BASE_LINES = ['wastage', 'gaspack', 'branchExp', 'ss', 'oh', 'bm', 'xo', 'chef', 'bo', 'comp', 'ho', 'rmSal', 'oreg', 'fin'];
 const REG_LINES = ['bo', 'comp', 'ho', 'rmSal', 'oreg'];
 // Fixed costs (rupees a month): branch lines, and for restaurants their own back office. Wastage and gas & packing stay a % of sales.
-const FIX_LINES = ['branchExp', 'oh', 'chef', 'bo', 'comp', 'ho', 'oreg', 'fin']; // sales & service staff is now headcount-based (see staff)
-const FIX_REG = ['bo', 'comp', 'ho', 'oreg'];
+const FIX_LINES = ['branchExp', 'oh', 'xo', 'chef', 'bo', 'comp', 'ho', 'oreg', 'fin']; // sales & service staff is now headcount-based (see staff)
+const FIX_REG = ['oreg']; // regional costs: one total of the region's own headings (back office, compliance and HO fee lines are kept only for older figures)
+const OH_ITEMS = [['rm', 'Regional manager salary'], ['acct', 'Branch accountant salary'], ['sto', 'Store keeper salary'], ['hof', 'Head office fee'], ['aud', 'Audit & secretarial fees'], ['sys', 'System cost'], ['vis', 'Branch visits'], ['oth', 'Other overheads (rent, electricity, etc.)']];
+// Branch overheads broken down (base figures and monthly actuals). The total is kept in 'oh'; older records hold only the total (= other overheads).
+function ohBOf(x) { x = x || {}; const o = x.ohB || {}; if (OH_ITEMS.some(([k]) => isNum(o[k]))) return Object.fromEntries(OH_ITEMS.filter(([k]) => isNum(o[k])).map(([k]) => [k, +o[k]])); return isNum(x.oh) ? { oth: +x.oh } : {}; }
+const ohBSum = o => sum(OH_ITEMS.map(([k]) => num((o || {})[k])));
+// Regional cost headings: each region keeps its own list (baseR:<region>.heads); amounts per heading in rc{}, their total in 'oreg'.
+const regHeads = rid => ((Store.get('baseR:' + rid) || {}).heads || []);
+const xoCOf = (n, v) => Math.abs(num(v)) >= 0.5 ? { [String(n || '').trim() || 'Other costs']: num(v) } : {};
 
 function baseOf(u) {
   const b = Store.get('base:' + u.id) || {};
-  return { sales: b.sales || {}, rm: b.rm || {}, prod: b.prod || {}, small: b.small || [], src: b.src || {}, disc: b.disc || {}, pack: b.pack, ssSen: num(b.ssSen), ssJun: num(b.ssJun), ...Object.fromEntries(BASE_LINES.map(k => [k, num(b[k])])) };
+  return { sales: b.sales || {}, rm: b.rm || {}, prod: b.prod || {}, small: b.small || [], src: b.src || {}, disc: b.disc || {}, pack: b.pack, ssSen: num(b.ssSen), ssJun: num(b.ssJun), ohB: ohBOf(b), xoN: b.xoN || '', rc: b.rc || {}, ...Object.fromEntries(BASE_LINES.map(k => [k, num(b[k])])) };
 }
 const baseSales = u => sum(u.cats.map(c => num(baseOf(u).sales[c])));
 const isRestRegion = rid => { const r = regionById(rid); return !!r && r.kind === 'restaurants'; };
@@ -929,6 +940,7 @@ function baseRegionPL(rid) {
       if (isRest(u) && isNum(b.rm._all) && !u.cats.some(c => isNum(b.rm[c]))) u.cats.forEach(c => { L.rmC[c] = S0 ? num(b.rm._all) * L.salesC[c] / S0 : 0; });
       else costCats(u).forEach(c => { if (!isSupplied(u, c)) L.rmC[c] = num(b.rm[c]); });
       ['wastage', 'gaspack', 'branchExp', 'ss', 'oh', 'bm', 'chef', 'fin'].forEach(k => { L[k] = b[k]; }); if (isRest(u)) L.wastage = 0;
+      L.ohB = { ...b.ohB }; L.xoC = xoCOf(b.xoN, b.xo);
       if (usesPackPct(u)) L.gaspack = packGasRs(u, L.salesC, b);
       if (isRest(u)) REG_LINES.forEach(k => { L[k] = b[k]; });
       for (const [k, x] of Object.entries(prodCostsBase(u))) L.prodS[k] = x.cost;
@@ -1007,6 +1019,7 @@ function planInputs(u, ym) {
     for (const k of BASE_LINES) { o.adj[k] = isNum((p.adj || {})[k]) ? +p.adj[k] : prevPI ? prevPI.adj[k] : 0; if (isNum((p.adj || {})[k])) o.ovr['adj.' + k] = true; }
     // Fixed costs in rupees a month, carried forward until changed with a lever.
     o.fix = {}; for (const k of FIX_LINES) { o.fix[k] = isNum((p.fix || {})[k]) ? +p.fix[k] : prevPI ? prevPI.fix[k] : num(b[k]); if (isNum((p.fix || {})[k])) o.ovr['fix.' + k] = true; }
+    o.xoN = String(p.xoN || '').trim() ? p.xoN : prevPI ? prevPI.xoN : b.xoN; // the description of the extra cost line
     // Branch manager pay (and a restaurant's regional manager pay) in rupees a month, carried forward.
     for (const k of ['bm', 'rmSal']) { o[k + 'Rs'] = isNum((p.pay || {})[k]) ? +p.pay[k] : prevPI ? prevPI[k + 'Rs'] : num(b[k]); if (isNum((p.pay || {})[k])) o.ovr['pay.' + k] = true; }
     // Staff: start from last month (its actual month-end headcount and cost if entered, else the plan, else base), then this month's
@@ -1058,6 +1071,8 @@ function regionPlan(rid, ym) {
       L.gaspack = Math.max(0, (usesPackPct(u) ? packGasRs(u, L.salesC) : (S + SV) * bp.gaspack) + (S + SV) * pi.adj.gaspack / 100);
       L.ss = pi.staff.ss.cost; L.oh = pi.fix.oh; L.chef = isRest(u) ? pi.fix.chef : 0; L.branchExp = pi.fix.branchExp; L.fin = pi.fix.fin;
       L.bm = pi.bmRs; if (isRest(u)) L.wastage = 0;
+      { const b = baseOf(u), f = b.oh ? pi.fix.oh / b.oh : 0; L.ohB = b.oh ? Object.fromEntries(Object.entries(b.ohB).map(([k, v]) => [k, v * f])) : { oth: pi.fix.oh }; } // the base mix, scaled to the planned total
+      L.xoC = xoCOf(pi.xoN, pi.fix.xo);
       L.capex = pi.capex; L.maint = pi.maint; L.oh += pi.maint;
       if (isRest(u)) { FIX_REG.forEach(k => { L[k] = pi.fix[k]; }); L.rmSal = pi.rmSalRs; }
       for (const g of Object.keys(pi.staff)) if (g !== 'ss') L.prodS[g] = pi.staff[g].cost;
@@ -1066,7 +1081,7 @@ function regionPlan(rid, ym) {
     planIncentives(rid, ym, us, out);
     if (!isRestRegion(rid)) {
       const ri = regionPlanInputs(rid, ym);
-      distributeRegional(us, out, Object.fromEntries(REG_LINES.map(k => [k, k === 'rmSal' ? ri.rmSalRs : Math.max(0, ri.fix[k])])), false, ri.alloc);
+      distributeRegional(us, out, Object.fromEntries(REG_LINES.map(k => [k, k === 'rmSal' ? ri.rmSalRs : Math.max(0, num(ri.fix[k]))])), false, ri.alloc);
     }
     us.forEach(u => finalize(out[u.id], u));
     return out;
@@ -1154,10 +1169,10 @@ function regionActual(rid, ym) {
       if (wk) {
         const P = unitL(u, ym, 'bp') || blankL();
         ['branchExp', 'ss', 'oh', 'bm', 'chef', 'capex', 'maint', 'fin', ...(isRest(u) ? REG_LINES : [])].forEach(k => { L[k] = P[k] || 0; });
-        L.prodS = { ...(P.prodS || {}) };
+        L.prodS = { ...(P.prodS || {}) }; L.ohB = { ...(P.ohB || {}) };
       } else {
         const lines = ['ss', 'oh', 'bm'].concat(isRest(u) ? ['chef', ...REG_LINES] : []).concat(hasFin(u) ? ['fin'] : []);
-        lines.forEach(k => { L[k] = num(v[k]); if (!isNum(v[k]) && k !== 'bm' && k !== 'rmSal') missing.push(lineLabel(k)); });
+        lines.forEach(k => { L[k] = num(v[k]); if (!isNum(v[k]) && k !== 'bm' && !REG_LINES.includes(k)) missing.push(k === 'oh' ? 'Branch overheads' : lineLabel(k)); }); L.ohB = ohBOf(v); // regional cost lines are optional (older figures)
         L.capex = num(v.capex); L.maint = num(v.maint); L.branchExp = num(v.branchExp); L.oh += L.maint; if (!isNum(v.branchExp)) missing.push('Branch expenses');
         for (const k of Object.keys(prodCostsBase(u))) { L.prodS[k] = num((v.prod || {})[k]); if (!isNum((v.prod || {})[k])) missing.push('Production staff · ' + secById(k).name); }
       }
@@ -1492,7 +1507,7 @@ async function needBase(reason) { return isBaseEd() || askPin(reason, 'director'
 const canSeePay = () => isOps();
 const foldPay = () => ui.printing || !(canSeePay() && ui.showPay && Date.now() < (ui.showPayUntil || 0));
 const payOn = () => !foldPay();
-const LEVER_LABEL = { oh: 'Branch overheads (without branch manager)', bo: 'Back office staff (without regional manager)' };
+const LEVER_LABEL = { oh: 'Branch overheads (all items, without branch manager)', bo: 'Back office staff (without regional manager)', oreg: 'Regional costs (all the region\'s headings)' };
 // One staff group in the planner: recruit (+) or remove (−) seniors and juniors this month, the pay of new recruits, and an increment %.
 function staffLever(u, pi, g) {
   const x = pi.staff[g], st = (gr, l) => `<span class="note" style="display:inline-block;width:46px">${l}</span>${stepper(`hc-${gr}-${g}`, x.add[gr], 1, `data-act="step" data-kind="hc" data-g="${g}" data-gr="${gr}"`)}`;
@@ -1644,7 +1659,7 @@ function plTable(cols, opts = {}) {
       if (vi) { const v = varianceOf(r.k, vals[vi[0]], vals[vi[1]]); const pcOf = L => { const bs = L && shareBase(L, r.k); return bs ? getV(L, r.k) / bs : null; }, pcell = x => `<td data-v="${x == null ? '' : x}" data-pct="1">${x == null ? '—' : pct(x, 1)}</td>`;
         tail = opts.wiPct ? (v ? `<td class="${v.good < -0.5 ? 'neg' : ''}" data-v="${v.diff}">${money(v.diff)}</td>` : '<td>—</td>') + pcell(pcOf(cols[vi[0]].L)) + pcell(pcOf(cols[vi[1]].L)) : v ? `<td class="${v.good < -0.5 ? 'neg' : ''}" data-v="${v.diff}">${money(v.diff)}</td><td data-v="${v.pct == null ? '' : v.pct}" data-pct="1">${v.pct == null ? '—' : spct(v.pct)}</td>${opts.noStatus ? '' : `<td>${r.t === 'sub' ? '' : statusPill(statusOf(v))}</td>`}` : `<td>—</td><td></td>${opts.noStatus ? '' : '<td></td>'}`; }
       if (opts.pctOfSales) { const L0 = cols[0].L, bs = shareBase(L0, r.k), pv = L0 && bs ? getV(L0, r.k) / bs : null; tail += `<td data-v="${pv == null ? '' : pv}" data-pct="1">${pct(pv)}</td>`; }
-      return `<tr class="${r.t}"><td>${rowPrefix(r)}${esc(lineLabel(r.k))}</td>${vals.map(v => `<td${v != null && v < 0 ? ' class="neg"' : ''} data-v="${v == null ? '' : v}">${v == null ? '—' : money(v)}</td>`).join('')}${tail}</tr>`;
+      return `<tr class="${r.t}"><td>${rowPrefix(r)}${esc(r.label || lineLabel(r.k))}</td>${vals.map(v => `<td${v != null && v < 0 ? ' class="neg"' : ''} data-v="${v == null ? '' : v}">${v == null ? '—' : money(v)}</td>`).join('')}${tail}</tr>`;
     }).join('')}</tbody></table></div>`;
 }
 // A main branch's outlets that haven't entered the month (or its purchase invoices) yet: its outlet sales and selling value are short until they do.
@@ -1737,7 +1752,7 @@ VIEWS.overview = {
           [{ label: bl + ' net profit', color: 'var(--good)', opacity: .35, vals: D.map(d => d.B && d.B.np) }, { label: 'Actual net profit', color: 'var(--good)', vals: D.map(d => d.A && d.A.np) }])}</div>
       <div class="grid2"><div class="card"><header><h2>Staff and overheads against benchmark · ${monthLabel(ui.ym)}</h2></header><p class="note">Benchmark = 100%. Above 100% means the cost takes a bigger share of sales than the benchmark allows.</p>${benchBars(bp, bl)}</div>
         <div class="card"><h2>Gross contribution · ${bl.toLowerCase()} vs actual</h2>${comboChart(ms, [{ label: bl + ' gross contribution', color: 'var(--s2)', dash: true, vals: D.map(d => d.B && d.B.gc) }, { label: 'Actual gross contribution', color: 'var(--s2)', vals: D.map(d => d.A && d.A.gc) }], [], { small: true })}</div></div>
-      <div class="grid2"><div class="card"><h2>Distributable cost as % of sales</h2><p class="note">Production salaries + 50% of branch overheads + regional (back office) costs.</p>${comboChart(ms, [{ label: 'Benchmark', color: 'var(--brown)', dash: true, vals: D.map(d => d.dK) }, { label: 'Actual', color: 'var(--brown)', vals: D.map(d => d.dA) }], [], { small: true, pct: true })}</div>
+      <div class="grid2"><div class="card"><h2>Distributable cost as % of sales</h2><p class="note">Production salaries + 50% of branch overheads + regional costs.</p>${comboChart(ms, [{ label: 'Benchmark', color: 'var(--brown)', dash: true, vals: D.map(d => d.dK) }, { label: 'Actual', color: 'var(--brown)', vals: D.map(d => d.dA) }], [], { small: true, pct: true })}</div>
         <div class="card"><h2>${monthLabel(ui.ym)} · budget vs actual</h2>${metaNotes(sc, ui.ym)}
         ${B || A ? `<table class="zebra"><thead><tr><th></th><th>Budget</th><th>Actual</th><th>Variance</th></tr></thead><tbody>${['sales', 'gp', 'gc', ...(rest ? [] : ['nc']), 'pbt', 'np'].map(k => { const b = B ? getV(B, k) : null, a = A ? getV(A, k) : null, v = varianceOf(k, b, a); return `<tr class="${k === 'np' ? 'total' : ''}"><td>${esc(lineLabel(k))}</td><td data-v="${b ?? ''}">${money(b)}</td><td data-v="${a ?? ''}">${money(a)}</td><td>${v ? `${money(v.diff)} ${statusPill(statusOf(v))}` : '—'}</td></tr>`; }).join('')}</tbody></table>` : '<p class="note">No budget or actual figures for this month.</p>'}</div></div>
       <div class="grid2"><div class="card"><h2>Biggest gaps against ${inBudget(ui.ym) ? 'budget' : 'plan'} · ${monthLabel(ui.ym)}</h2>${top(B, inBudget(ui.ym) ? 'budget' : 'plan')}</div><div class="card"><h2>Biggest gaps against benchmarks · ${monthLabel(ui.ym)}</h2>${top(K, 'benchmark')}</div></div>
@@ -1787,6 +1802,12 @@ function benchBars(rows, bl) {
 }
 
 // ---------- Monthly planner ----------
+// The extra cost line (outside the usual lines): a description and rupees a month, carried on until changed.
+function xoLever(u, pi, b0) {
+  return `<div class="lv"><div class="nm">Other cost (outside the usual lines)<small>today ${money(b0.xo)} → ${money(pi.fix.xo)} a month · shown after branch overheads, hidden when zero</small>
+    <input class="txt" id="xon-${u.id}" data-ch="xon" data-uid="${u.id}" value="${esc(pi.xoN || '')}" placeholder="Description" style="margin-top:4px;max-width:220px" ${can.plan() ? '' : 'disabled'}></div>
+    <div class="pay">${stepper('fix-xo', Math.round(pi.fix.xo), 5000, 'data-act="step" data-kind="fix" data-k="xo"')}</div></div>`;
+}
 const PYM = () => ui.planToday ? 'today' : ui.ym;
 const ADJ_LINES = u => ['wastage', 'gaspack', 'branchExp', 'ss', 'oh', 'bm', ...(isRest(u) ? ['chef', 'bo', 'comp', 'ho', 'rmSal', 'oreg'] : [])];
 VIEWS.planner = {
@@ -1799,7 +1820,7 @@ VIEWS.planner = {
     if (sc.kind === 'region') {
       if (isRestRegion(sc.id)) return head + (today ? '' : priceLeversHtml(sc.id, PYM())) + '<p class="note" style="margin-top:10px">Restaurants run independently: pick a restaurant from the menu to change its other levers.</p>';
       if (today) return head + regionalTodayHtml(sc.id);
-      return head + priceLeversHtml(sc.id, PYM()) + regionalLeversHtml(sc.id, PYM()) + (payOn() ? `<div class="lv-h">Manager salaries (Rs a month · shown because "Show manager pay" is on)</div>${payRow('Regional manager (whole region)', 'pay-rr', regionPlanInputs(sc.id, PYM()).rmSalRs, `data-act="step" data-kind="payr" data-rid="${sc.id}"`, 'inside back office staff')}` : '') + '<p class="note">Pick a branch from the menu to change its own levers.</p>';
+      return head + priceLeversHtml(sc.id, PYM()) + regionalLeversHtml(sc.id, PYM()) + '<p class="note">The regional manager\'s salary is now part of each branch\'s overheads. Pick a branch from the menu to change its own levers.</p>';
     }
     const u = unitById(sc.id);
     if (today) return head + todayLeversHtml(u);
@@ -1815,10 +1836,10 @@ VIEWS.planner = {
       <div class="lv-h">Fixed branch costs (Rs a month)</div>${fixRow('branchExp')}
       <div class="lv"><div class="nm"><b>Gross contribution</b><small>sales − RM − wastage − gas & packing − branch expenses</small></div><div class="val">${P ? pct(P.gc / (P.sales || 1)) : '—'}</div></div>
       <div class="lv-h">Staff (senior / junior people · this month's change)</div>${Object.keys(pi.staff).filter(g => g !== 'ss').concat('ss').map(g => staffLever(u, pi, g)).join('')}
-      <div class="lv-h">Overheads (Rs a month)</div>${['oh', ...(isRest(u) ? ['chef'] : []), ...(pi.fix.fin || num(b0.fin) ? ['fin'] : [])].map(fixRow).join('')}
-      ${isRest(u) ? `<div class="lv-h">Back office (Rs a month)</div>${FIX_REG.map(fixRow).join('')}` : regionalLeversHtml(u.regionId, PYM())}
-      ${payOn() ? `<div class="lv-h">Manager salaries (Rs a month · shown because "Show manager pay" is on)</div>${payRow('Branch manager', 'pay-bm', pi.bmRs, 'data-act="step" data-kind="payu" data-k="bm"', 'added to branch overheads')}${isRest(u) ? payRow('Regional manager', 'pay-rmSal', pi.rmSalRs, 'data-act="step" data-kind="payu" data-k="rmSal"', 'added to back office staff') : payRow('Regional manager (whole region)', 'pay-rr', regionPlanInputs(u.regionId, PYM()).rmSalRs, `data-act="step" data-kind="payr" data-rid="${u.regionId}"`, 'shared like other regional costs, inside back office staff')}`
-        : `<p class="note" style="margin-top:8px">Branch manager and regional manager salaries are inside overheads and back office here. ${canSeePay() ? 'To change them, use "Show manager pay" at the top (your screen only, never printed).' : online() ? 'Only directors and the operations head can change them.' : 'To change them, unlock with the admin password and use "Show manager pay". <button class="btn sm" data-act="unlock" data-level="director">Unlock</button>'}</p>`}`;
+      <div class="lv-h">Overheads (Rs a month)</div>${['oh', ...(isRest(u) ? ['chef'] : []), ...(pi.fix.fin || num(b0.fin) ? ['fin'] : [])].map(fixRow).join('')}${xoLever(u, pi, b0)}
+      ${isRest(u) ? `<div class="lv-h">Regional costs (Rs a month)</div>${FIX_REG.map(fixRow).join('')}` : regionalLeversHtml(u.regionId, PYM())}
+      ${payOn() ? `<div class="lv-h">Manager salaries (Rs a month · shown because "Show manager pay" is on)</div>${payRow('Branch manager', 'pay-bm', pi.bmRs, 'data-act="step" data-kind="payu" data-k="bm"', 'added to branch overheads')}<p class="note">The regional manager\'s salary is one of the branch overhead items (Set-up › Base figures).</p>`
+        : `<p class="note" style="margin-top:8px">The branch manager and regional manager salaries are inside branch overheads here. ${canSeePay() ? 'To change them, use "Show manager pay" at the top (your screen only, never printed).' : online() ? 'Only directors and the operations head can change them.' : 'To change them, unlock with the admin password and use "Show manager pay". <button class="btn sm" data-act="unlock" data-level="director">Unlock</button>'}</p>`}`;
   },
   main() {
     const ms = months(), sc = ui.scope, today = ui.planToday;
@@ -1853,11 +1874,15 @@ function todayLeversHtml(u) {
     <div class="lv"><div class="nm"><b>Gross contribution</b></div><div class="val">${m(L.gc)}</div></div>
     ${Object.entries(L.prodS).map(([s, v]) => `<div class="lv"><div class="nm">Production · ${esc(secById(s).name)}<small>${(() => { const x = prodCostsBase(u)[s]; return x ? `${x.sen} senior · ${x.jun} junior · average ${full(x.salary)}` : ''; })()}</small></div><div class="val">${m(v)}</div></div>`).join('')}
     ${['ss', ...(payOn() ? ['bm'] : []), ...(isRest(u) ? ['chef'] : []), 'oh'].map(k => `<div class="lv"><div class="nm">${esc(lineLabel(k))}</div><div class="val">${m(L[k])}</div></div>`).join('')}
-    <div class="lv-h">${isRest(u) ? 'Back office' : 'Regional costs (this branch\'s share)'}</div>${REG_LINES.filter(k => k !== 'rmSal' || payOn()).map(k => `<div class="lv"><div class="nm">${esc(lineLabel(k))}</div><div class="val">${m(L[k])}</div></div>`).join('')}`;
+    ${L.xo ? `<div class="lv"><div class="nm">${esc(Object.keys(L.xoC).join(', ') || 'Other costs')}</div><div class="val">${m(L.xo)}</div></div>` : ''}
+    <div class="lv"><div class="nm">${isRest(u) ? 'Regional costs' : 'Regional costs (this branch\'s share)'}</div><div class="val">${m(L.back)}</div></div>`;
 }
 function regionalTodayHtml(rid) {
-  const b = baseRegion(rid), p = baseRegionPct(rid);
-  return `<div class="lv-h">Regional costs today (whole region)</div>${REG_LINES.filter(k => k !== 'rmSal' || payOn()).map(k => `<div class="lv"><div class="nm">${esc(lineLabel(k))}<small>${pct(p[k])} of regional sales</small></div><div class="val">${money(b[k])}</div></div>`).join('')}`;
+  const b = baseRegion(rid), p = baseRegionPct(rid), r = Store.get('baseR:' + rid) || {}, rc = r.rc || {}, S = sum(unitsIn(rid).filter(u => !u.planned).map(baseSales));
+  const old = REG_LINES.filter(k => k !== 'oreg' && b[k] && (k !== 'rmSal' || payOn()));
+  return `<div class="lv-h">Regional costs today (whole region)</div>${regHeads(rid).map(h => `<div class="lv"><div class="nm">${esc(h.n)}<small>${S ? pct(num(rc[h.id]) / S) : '—'} of regional sales</small></div><div class="val">${money(num(rc[h.id]))}</div></div>`).join('') || '<p class="note">No headings yet: add them under Set-up › Base figures.</p>'}
+    ${old.map(k => `<div class="lv"><div class="nm">${esc(lineLabel(k))}</div><div class="val">${money(b[k])}</div></div>`).join('')}
+    <div class="lv"><div class="nm"><b>Regional costs</b><small>${pct(sum(REG_LINES.map(k => p[k])))} of regional sales</small></div><div class="val">${money(sum(REG_LINES.map(k => b[k])))}</div></div>`;
 }
 // Selling price and raw material inflation: set for the whole region in this month, carried on into the following months.
 function priceLeversHtml(rid, ym) {
@@ -1873,7 +1898,7 @@ function priceLeversHtml(rid, ym) {
 }
 function regionalLeversHtml(rid, ym) {
   const ri = regionPlanInputs(rid, ym), br = baseRegion(rid);
-  return `<div class="lv-h">Regional costs (Rs a month · whole region, shared by the distribution %)</div>${FIX_REG.map(k => `<div class="lv"><div class="nm">${esc(LEVER_LABEL[k] || lineLabel(k))}<small>today ${money(br[k])} → ${money(ri.fix[k])} a month</small></div><div class="pay">${stepper(`rfix-${k}`, Math.round(ri.fix[k]), 5000, `data-act="step" data-kind="rfix" data-k="${k}" data-rid="${rid}"`)}</div></div>`).join('')}`;
+  return `<div class="lv-h">Regional costs (Rs a month · whole region, shared by the distribution %)</div>${FIX_REG.map(k => `<div class="lv"><div class="nm">${esc(LEVER_LABEL[k] || lineLabel(k))}<small>today ${money(br[k])} → ${money(ri.fix[k])} a month</small></div><div class="pay">${stepper(`rfix-${k}`, Math.round(num(ri.fix[k])), 5000, `data-act="step" data-kind="rfix" data-k="${k}" data-rid="${rid}"`)}</div></div>`).join('')}`;
 }
 
 // ---------- Regional cost allocation: automatic shares, with rupee amounts typed in for some branches ----------
@@ -1882,8 +1907,8 @@ function regionalLeversHtml(rid, ym) {
 function allocCard(rid, ym) {
   const r = regionById(rid); if (!r || r.kind === 'restaurants') return '';
   const us = unitsIn(rid).filter(u => openIn(u, ym)); if (!us.length) return '';
-  const ri = regionPlanInputs(rid, ym), A = ri.alloc || {}, P = regionPlan(rid, ym), ks = REG_LINES.filter(k => k !== 'rmSal' || payOn());
-  const tot = k => k === 'rmSal' ? ri.rmSalRs : Math.max(0, ri.fix[k]);
+  const ri = regionPlanInputs(rid, ym), A = ri.alloc || {}, P = regionPlan(rid, ym);
+  const tot = k => k === 'rmSal' ? ri.rmSalRs : Math.max(0, num(ri.fix[k])), ks = REG_LINES.filter(k => k === 'oreg' || (tot(k) > 0.5 && (k !== 'rmSal' || payOn())));
   const over = ks.filter(k => sum(us.map(u => isNum((A[u.id] || {})[k]) ? +A[u.id][k] : 0)) > tot(k) + 0.5);
   const cell = (u, k) => { const t = isNum((A[u.id] || {})[k]), v = Math.round(((P[u.id] || {})[k]) || 0);
     return `<td><input class="num${t ? ' ovr' : ''}" id="al-${u.id}-${k}" data-ch="alloc" data-rid="${rid}" data-uid="${u.id}" data-k="${k}" value="${t ? Math.round(A[u.id][k]) : ''}" placeholder="${v.toLocaleString('en-US')}" title="${t ? 'Typed amount (clear the box to go back to the automatic share)' : 'Automatic share: type an amount to set it yourself'}" ${can.plan() ? '' : 'disabled'} style="max-width:110px"></td>`; };
@@ -1901,7 +1926,7 @@ function allocSetupCard() {
   const body = regs.map(r => {
     const us = unitsIn(r.id).filter(u => openIn(u, ym)); if (!us.length) return '';
     const ri = regionPlanInputs(r.id, ym), A = ri.alloc || {}, P = regionPlan(r.id, ym), ks = REG_LINES;
-    const tot = sum(ks.map(k => k === 'rmSal' ? ri.rmSalRs : Math.max(0, ri.fix[k]))), sh = u => sum(ks.map(k => (P[u.id] || {})[k] || 0));
+    const tot = sum(ks.map(k => k === 'rmSal' ? ri.rmSalRs : Math.max(0, num(ri.fix[k])))), sh = u => sum(ks.map(k => (P[u.id] || {})[k] || 0));
     const typed = us.filter(u => isNum((A[u.id] || {})._tot)), over = sum(typed.map(u => +A[u.id]._tot)) > tot + 0.5;
     return `<h3 style="margin:10px 0 4px">${esc(r.name)}${rs ? ` <span class="note">· regional costs ${money(tot)} a month</span>` : ''}</h3><div class="tw"><table class="zebra"><thead><tr><th class="l">Branch</th><th>Share by the rule</th>${rs ? '<th>Rs a month (type to set)</th>' : ''}<th>Share now</th></tr></thead><tbody>
       ${us.map(u => { const t = isNum((A[u.id] || {})._tot), v = Math.round(sh(u));
@@ -1909,7 +1934,7 @@ function allocSetupCard() {
       <tr class="total"><td class="l">Region total</td><td>100.0%</td>${rs ? `<td>${money(sum(us.map(sh)))}</td>` : ''}<td></td></tr></tbody></table></div>
       ${over ? `<p class="neg">The typed amounts are more than the region's costs: the other branches get nothing. Lower them.</p>` : ''}`; }).join('');
   return `<div class="card"><header><h2>Set a branch's share by hand</h2><label class="note">From <select id="alloc-ym" data-ch="alloc-ym">${ms.map(m => `<option value="${m}"${m === ym ? ' selected' : ''}>${monthLabel(m)}</option>`).join('')}</select></label></header>
-    <p class="note">Type a branch's share of the regional costs in rupees a month. It applies from the month chosen and carries on until changed; it is split over back office staff, compliance, HO fees, the regional manager and other regional costs in proportion to the region's costs. Only the super admin can set these.${rs ? '' : ' (Rupee amounts are shown to the super admin only, as they include the regional manager’s salary.)'} The rest is shared among the other branches by the rule above. Clear the box to go back to the rule. Grey = worked out by the rule.</p>${body}</div>`;
+    <p class="note">Type a branch's share of the regional costs in rupees a month. It applies from the month chosen and carries on until changed; it covers all the region's own cost headings. Only the super admin can set these.${rs ? '' : ' (Rupee amounts are shown to the super admin only.)'} The rest is shared among the other branches by the rule above. Clear the box to go back to the rule. Grey = worked out by the rule.</p>${body}</div>`;
 }
 async function setAlloc(rid, ym, uid, k, v) {
   await updRec('planR:' + rid, r => { r.m = r.m || {}; r.m[ym] = r.m[ym] || {}; const a = r.m[ym].alloc = r.m[ym].alloc || {}; a[uid] = a[uid] || {}; a[uid][k] = v == null ? null : Math.max(0, Math.round(v)); }, { m: {} });
@@ -2118,13 +2143,13 @@ function newEventCard() {
 }
 // Events created by the planner (staff, capex, openings): one per key, updated as the plan changes.
 // Which part of the budget a task is about (same list as the live planner)
-const BUDGET_ITEMS = ['Sales', 'Raw material', 'Wastage', 'Gas & packing', 'Branch expenses', 'Production staff', 'Sales & service staff', 'Staff incentives', 'Branch overheads', 'Maintenance', 'Capex', 'Back office staff', 'Compliance cost', 'HO fees', 'Regional manager', 'Other regional cost', 'Prices', 'New opening', 'Other'];
+const BUDGET_ITEMS = ['Sales', 'Raw material', 'Wastage', 'Gas & packing', 'Branch expenses', 'Production staff', 'Sales & service staff', 'Staff incentives', 'Branch overheads', 'Regional manager salary', 'Branch accountant salary', 'Store keeper salary', 'Head office fee', 'Audit & secretarial fees', 'System cost', 'Branch visits', 'Other costs', 'Maintenance', 'Capex', 'Regional costs', 'Prices', 'New opening', 'Other'];
 const itemsList = id => `<datalist id="${id}">${BUDGET_ITEMS.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
 const fieldItem = f => { const [g, ...r] = String(f || '').split('.'), k = r[0] || '';
   if (g === 'sales') return 'Sales · ' + catById(k).name; if (g === 'rm') return 'Raw material' + (k === '_all' ? '' : ' · ' + catById(k).name);
   if (g === 'staff') return k === 'ss' ? 'Sales & service staff' : 'Production staff';
   if (g === 'pay') return k === 'bm' ? 'Branch overheads' : 'Regional manager';
-  const M = { wastage: 'Wastage', gaspack: 'Gas & packing', branchExp: 'Branch expenses', ss: 'Sales & service staff', oh: 'Branch overheads', bm: 'Branch overheads', chef: 'Production staff', prod: 'Production staff', bo: 'Back office staff', comp: 'Compliance cost', ho: 'HO fees', rmSal: 'Regional manager', oreg: 'Other regional cost', inc: 'Staff incentives', maint: 'Maintenance', capex: 'Capex' };
+  const M = { wastage: 'Wastage', gaspack: 'Gas & packing', branchExp: 'Branch expenses', ss: 'Sales & service staff', oh: 'Branch overheads', bm: 'Branch overheads', xo: 'Other costs', chef: 'Production staff', prod: 'Production staff', bo: 'Back office staff', comp: 'Compliance cost', ho: 'HO fees', rmSal: 'Regional manager', oreg: 'Other regional cost', inc: 'Staff incentives', maint: 'Maintenance', capex: 'Capex' };
   return M[k] || (g ? 'Other' : ''); };
 const keyItem = key => { const p = String(key).split(':'); return p[1] === 'staff' ? (p[4] === 'ss' ? 'Sales & service staff' : 'Production staff') : p[1] === 'capex' ? 'Capex' : p[1] === 'open' ? 'New opening' : ''; };
 async function upsertAutoTask(key, title, u, ym) {
@@ -2165,7 +2190,7 @@ function whatIfHtml(which) {
     <div class="lv-h">Raw material cost (± % points)</div>
     <div class="lv"><div class="nm">All categories</div>${stepper(`${which}-rmall`, num((w.rmPts || {})._all), 0.5, `data-act="step" data-kind="wirm" data-w="${which}" data-k="_all"`)}</div>
     ${cats.map(c => `<div class="lv"><div class="nm">${esc(catById(c).name)}</div>${stepper(`${which}-rm-${c}`, num((w.rmPts || {})[c]), 0.5, `data-act="step" data-kind="wirm" data-w="${which}" data-k="${c}"`)}</div>`).join('')}
-    <div class="lv-h">Costs</div>${inp('prodPct', 'Production staff', '%', '± % of the cost')}${inp('wastagePts', 'Wastage', 'pts', '± % points of sales')}${inp('backPct', 'Back office cost', '%', '± % of the cost')}
+    <div class="lv-h">Costs</div>${inp('prodPct', 'Production staff', '%', '± % of the cost')}${inp('wastagePts', 'Wastage', 'pts', '± % points of sales')}${inp('backPct', 'Regional costs', '%', '± % of the cost')}
     <div class="btns" style="margin-top:10px"><button class="btn" data-act="wi-reset" data-w="${which}">Reset</button></div>`;
 }
 function whatIfCard(kind, which) {
@@ -2192,7 +2217,7 @@ VIEWS.budgets = {
     const head = `<div class="card"><header><div><h2>${same ? 'Budget' : b && !mixed ? 'Budget' : b && ms.some(inB) ? 'Budget and plan' : 'Plan'} · ${perLabel('bud')}</h2><p class="note">${b ? `Approved budget: <b>${esc(b.name)}</b> (${monthLabel(b.months[0])} – ${monthLabel(b.months[b.months.length - 1])}), approved ${fmtDate(b.approvedAt)}${b.approvedBy ? ' by ' + esc(b.approvedBy) : ''}, locked. ` : 'No approved budget yet: below is the Monthly plan for the chosen months. '}${esc(scopeName(sc))}.</p></div>
       <div class="btns"><button class="btn" data-act="print-budget">Print (with tasks)</button><button class="btn" data-act="print-budget-si">Print in Sinhala · සිංහලෙන්</button>${isApprover() ? `<button class="btn" data-act="mgr-publish" title="Sends the Sinhala budget and budget-vs-actual pages to the branch and regional managers. Each sees only their own branch or region.">Publish to managers</button>` : ''}${online() && !isApprover() ? '<span class="note">Budgets are approved by the super admin or the operations head.</span>' : same ? '<button class="btn primary" data-act="approve">Approve a new budget</button>' : `<button class="btn primary" data-act="approve">${b ? 'Replace the budget with the plan for ' : 'Approve the plan as the budget for '}${perLabel('bud')}</button>`}</div></header>
       ${mixed ? `<div class="callout warn">Months outside the approved budget (${ms.filter(m => !inB(m)).map(monthLabel).join(', ')}) show the plan.</div>` : ''}
-      <p class="note">Branch manager pay is inside branch overheads, regional manager pay inside back office staff, chef pay inside production staff.</p></div>`;
+      <p class="note">Branch manager and regional manager pay are inside branch overheads, chef pay inside production staff.</p></div>`;
     const table = `<div class="card"><header><h2>${b && !mixed ? 'Budget' : b ? 'Budget and plan' : 'Plan'} · ${perLabel('bud')}${ui.daily ? ' · per day' : ''}</h2>${daySeg()}</header>${monthlyTable(Ls, T, { staff: true, rest: scopeAllRest(sc), months: ms })}</div>`;
     return head + table + whatIfCard(kindOf, 'wiB') + extrasCard(b, ms);
   },
@@ -2202,7 +2227,7 @@ function monthlyTable(Ls, T, opts) {
   if (ui.daily) { Ls = Ls.map((L, i) => perDay(L, dim(ms[i]))); T = perDay(T, sum(ms.map(dim))); } // per day: each month ÷ its days; total ÷ all the days
   const idx = ms.map((m, i) => i).filter(i => i >= part[0] && i < part[1]);
   return `<div class="tw"><table class="zebra"><thead><tr><th>Line</th>${idx.map(i => `<th class="dt">${monthLabel(ms[i])}</th>`).join('')}${last && ms.length > 1 ? '<th>Total</th>' : ''}</tr></thead><tbody>
-    ${rows.map(r => `<tr class="${r.t}"><td>${rowPrefix(r)}${esc(lineLabel(r.k))}</td>${idx.map(i => { const L = Ls[i], v = L ? getV(L, r.k) : null; return `<td${v < 0 ? ' class="neg"' : ''} data-v="${v == null ? '' : v}">${v == null ? '—' : money(v)}</td>`; }).join('')}${last && ms.length > 1 ? `<td data-v="${getV(T, r.k)}"><b>${money(getV(T, r.k))}</b></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    ${rows.map(r => `<tr class="${r.t}"><td>${rowPrefix(r)}${esc(r.label || lineLabel(r.k))}</td>${idx.map(i => { const L = Ls[i], v = L ? getV(L, r.k) : null; return `<td${v < 0 ? ' class="neg"' : ''} data-v="${v == null ? '' : v}">${v == null ? '—' : money(v)}</td>`; }).join('')}${last && ms.length > 1 ? `<td data-v="${getV(T, r.k)}"><b>${money(getV(T, r.k))}</b></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 function extrasCard(b, ms) {
   let staff, capex, open;
@@ -2219,9 +2244,15 @@ function extrasCard(b, ms) {
 }
 
 // ---------- Actuals ----------
+// Totals kept in step with their breakdowns: branch overheads (oh) from the overhead items, regional costs (oreg) from the region's headings.
+function syncTotals(x) {
+  if (x.ohB) { if (OH_ITEMS.some(([k]) => isNum(x.ohB[k]))) x.oh = ohBSum(x.ohB); else { delete x.oh; delete x.ohB; } }
+  if (x.rc) { if (Object.values(x.rc).some(isNum)) x.oreg = sum(Object.values(x.rc).map(num)); else { delete x.oreg; delete x.rc; } }
+  return x;
+}
 // Branch manager / regional manager pay boxes only for a director; otherwise they are entered inside branch overheads / back office staff.
-const ACT_LINES = u => [...(isRest(u) ? [] : ['wastage']), 'gaspack', 'branchExp', 'ss', ...(isRest(u) ? ['chef'] : []), 'oh', 'maint', ...(payOn() ? ['bm'] : []), ...(isRest(u) ? REG_LINES.filter(k => k !== 'rmSal' || payOn()) : []), 'capex'];
-const actLabel = k => k === 'oh' ? (payOn() ? 'Branch overheads (without maintenance)' : 'Branch overheads (incl. branch manager pay, without maintenance)') : k === 'bo' && !payOn() ? 'Back office staff (incl. regional manager pay)' : k === 'maint' ? 'Maintenance' : k === 'chef' ? 'Chef salary' : lineLabel(k);
+const ACT_LINES = u => [...(isRest(u) ? [] : ['wastage']), 'gaspack', 'branchExp', 'ss', ...(isRest(u) ? ['chef'] : []), 'oh', 'maint', 'capex']; // 'oh' = the branch overheads breakdown (with the branch manager when pay is shown)
+const actLabel = k => k === 'xo' ? 'Other costs' : k === 'oh' ? (payOn() ? 'Branch overheads (without maintenance)' : 'Branch overheads (incl. branch manager pay, without maintenance)') : k === 'bo' && !payOn() ? 'Back office staff (incl. regional manager pay)' : k === 'maint' ? 'Maintenance' : k === 'chef' ? 'Chef salary' : lineLabel(k);
 // Months that can be entered: from 2 months before the plan starts up to the current month.
 // Actuals open for months up to next month. A director can open later plan months too (e.g. to try the system with test figures).
 function entryMonths() { const ms = months(), start = ymAdd(CFG().plan.start, -2), end = isUnlocked() ? [ms[ms.length - 1], ymAdd(thisYm(), 1)].sort().pop() : [ymAdd(thisYm(), 1), CFG().plan.start].sort().pop(); return monthRange(start, monthDiff(start, end) + 1); }
@@ -2282,7 +2313,7 @@ function entryCard(t) {
   const share = isMonth ? 1 : 7 / dim(ymRef); // a week's budget = 7 days of the month's budget
   const weekKeys = isMonth ? Store.keys(prefix + ':w:').filter(k => overlapDays(k.slice(prefix.length + 3), monthYm) > 0) : [];
   const wk = (path) => { if (!weekKeys.length) return null; let s = 0, any = false; weekKeys.forEach(k => { const x = path(Store.get(k).v || {}); if (isNum(x)) { s += +x; any = true; } }); return any ? s : null; };
-  const get = (o, k, c) => c ? ((o || {})[k] || {})[c] : (o || {})[k];
+  const get = (o, k, c) => k === 'ohB' ? ohBOf(o)[c] : c ? ((o || {})[k] || {})[c] : (o || {})[k]; // older months: the overheads total shows as other overheads
   const row = (label, k, c, budV) => {
     const val = get(v, k, c), pv = prevA ? get(prevA.v, k, c) : null, wv = wk(o => get(o, k, c));
     return `<tr><td>${esc(label)}</td><td><input class="num" id="ae-${k}-${c || ''}" data-ch="actual" data-prefix="${prefix}" data-period="${period}" data-k="${k}" data-c="${c || ''}" value="${isNum(val) ? val : ''}" ${locked ? 'disabled' : ''}></td>
@@ -2303,14 +2334,30 @@ function entryCard(t) {
       });
     }
     rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">Costs</td></tr>`;
-    (isMonth ? ACT_LINES(u).concat(hasFin(u) ? ['fin'] : []) : ACT_LINES(u).filter(k => k === 'wastage' || k === 'gaspack')).forEach(k => { rows += row(actLabel(k), k, null, bud ? (k === 'oh' ? bud.oh - (bud.maint || 0) + (payOn() ? 0 : bud.bm) : k === 'bo' && !payOn() ? bud.bo + bud.rmSal : bud[k]) : null); });
+    (isMonth ? ACT_LINES(u).concat(hasFin(u) ? ['fin'] : []) : ACT_LINES(u).filter(k => k === 'wastage' || k === 'gaspack')).forEach(k => {
+      if (k !== 'oh') { rows += row(actLabel(k), k, null, bud ? bud[k] : null); return; }
+      rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">Branch overheads (without maintenance)${payOn() ? '' : ' · the branch manager\'s pay goes in other overheads'}</td></tr>`;
+      OH_ITEMS.forEach(([c, l]) => { rows += row(l, 'ohB', c, null); }); if (payOn()) rows += row('Branch manager salary', 'bm', null, bud ? bud.bm : null);
+      const oT = ohBSum(ohBOf(v)) + (payOn() ? num(v.bm) : 0);
+      rows += `<tr class="total"><td>Branch overheads total</td><td>${full(oT)}</td><td class="note">${prevA ? full(ohBSum(ohBOf(prevA.v)) + (payOn() ? num(prevA.v.bm) : 0)) : '—'}</td><td class="note">${bud ? full((bud.oh - (bud.maint || 0) + bud.bm) * share) : '—'}</td>${isMonth ? '<td></td>' : ''}</tr>`;
+      if (isRest(u)) { // a restaurant's regional costs: its region's headings
+        rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">Regional costs</td></tr>`;
+        regHeads(u.regionId).forEach(h => { rows += row(h.n, 'rc', h.id, null); });
+        ['bo', 'comp', 'ho', 'rmSal'].filter(x => isNum(v[x]) && (x !== 'rmSal' || payOn())).forEach(x => { rows += row(lineLabel(x), x, null, null); });
+        rows += `<tr class="total"><td>Regional costs total</td><td>${full(sum(REG_LINES.map(x => num(v[x]))))}</td><td class="note">—</td><td class="note">${bud ? full(bud.back * share) : '—'}</td>${isMonth ? '<td></td>' : ''}</tr>`;
+        if (!regHeads(u.regionId).length) rows += `<tr><td colspan="${isMonth ? 5 : 4}" class="note">No regional cost headings yet for this region: add them under Set-up › Base figures.</td></tr>`;
+      }
+    });
     const secs = Object.keys(prodCostsBase(u));
     if (!isMonth) rows += `<tr><td colspan="4" class="note">A week takes sales, raw material / purchases, wastage and gas & packing. Staff, overheads and other fixed costs are entered with the month; until then the ${inBudget(ymRef) ? 'budget' : 'plan'} figures are used.</td></tr>`;
     if (secs.length && isMonth) { rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">Production staff cost (each production unit and small centre at this branch)</td></tr>`; secs.forEach(s => { rows += row(secById(s).name, 'prod', s, bud ? (bud.prodS || {})[s] || 0 : null); }); }
     if (isMonth) { rows += `<tr class="head"><td colspan="5">Month-end balances (head office accountants; required before any incentive for this branch is worked out)</td></tr>` + row('Stock value at month end', 'stockEnd', null, null) + row('Trade debtors at month end', 'debtors', null, null) + row('Trade creditors at month end', 'creditors', null, null); }
     if (isMonth) { rows += `<tr class="head"><td colspan="5">Staff at the end of the month (people: senior / junior)</td></tr>`; [...secs, 'ss'].forEach(g => { rows += row(staffName(g) + ' · senior', 'hcs', g, null) + row(staffName(g) + ' · junior', 'hcj', g, null); }); }
   } else {
-    REG_LINES.filter(k => k !== 'rmSal' || payOn()).forEach(k => { rows += row(actLabel(k), k, null, budR ? (k === 'bo' && !payOn() ? budR.bo + budR.rmSal : budR[k]) : null); });
+    regHeads(t.rid).forEach(h => { rows += row(h.n, 'rc', h.id, null); });
+    ['bo', 'comp', 'ho', 'rmSal'].filter(x => isNum(v[x]) && (x !== 'rmSal' || payOn())).forEach(x => { rows += row(lineLabel(x), x, null, null); }); // older months
+    rows += `<tr class="total"><td>Regional costs total</td><td>${full(sum(REG_LINES.map(x => num(v[x]))))}</td><td class="note">${prevA ? full(sum(REG_LINES.map(x => num(prevA.v[x])))) : '—'}</td><td class="note">${budR ? full(budR.back * share) : '—'}</td>${isMonth ? '<td></td>' : ''}</tr>`;
+    if (!regHeads(t.rid).length) rows += `<tr><td colspan="${isMonth ? 5 : 4}" class="note">No regional cost headings yet: add them under Set-up › Base figures (this region · regional costs).</td></tr>`;
   }
   const title = t.kind === 'unit' ? t.u.name : regionById(t.rid).name + ' · regional costs';
   return `<div class="card"><header><h2>Enter actuals · ${esc(title)}</h2>${seg('acttype', ui.actType, [['week', 'Week'], ['month', 'Month']])}</header>
@@ -2601,7 +2648,8 @@ const SI_ROWS = [
   [['ss'], 'විකුණුම් සහ සේවා කාර්ය මණ්ඩල වැටුප්'],
   [['inc'], 'කාර්ය මණ්ඩල දිරි දීමනා', '', true],
   [['ohbm'], 'ශාඛා පොදු වියදම් (කුලිය, විදුලිය, ශාඛා කළමනාකරු ආදිය)'],
-  [['borm', 'comp', 'ho', 'oreg'], 'ප්‍රධාන කාර්යාල සහ පසුපෙළ වියදම්', '', true],
+  [['xo'], 'වෙනත් වියදම්', '', true],
+  [['back'], 'ප්‍රාදේශීය වියදම්', '', true],
   [['fin'], 'මූල්‍ය වියදම් (පොලී)', '', true],
   [['tax'], 'ආදායම් බද්ද', '', true],
   [['np'], 'ශුද්ධ ලාභය', 'total'],
@@ -2680,7 +2728,7 @@ function whatIfText(w) {
   Object.entries(w.rmPts || {}).filter(([, v]) => num(v)).forEach(([k, v]) => p.push(`RM ${k === '_all' ? 'all categories' : catById(k).name} ${f(num(v), ' pts')}`));
   if (num(w.prodPct)) p.push(`production staff ${f(num(w.prodPct), '%')}`);
   if (num(w.wastagePts)) p.push(`wastage ${f(num(w.wastagePts), ' pts')}`);
-  if (num(w.backPct)) p.push(`back office ${f(num(w.backPct), '%')}`);
+  if (num(w.backPct)) p.push(`regional costs ${f(num(w.backPct), '%')}`);
   return p.length ? 'Changes tested: ' + p.join(', ') : 'No changes';
 }
 function printActuals() {
@@ -2741,6 +2789,30 @@ function lockBar(base) {
 }
 const dis = () => isUnlocked() ? '' : 'disabled';
 const disB = () => isBaseEd() ? '' : 'disabled'; // base figures: operations head and super admin
+// Regional costs (base figures): the region's own headings, with this month's normal amount for each. Restaurant regions: the
+// headings only; each restaurant enters its own amounts on its page.
+function regHeadsHtml(rid, b, bIn) {
+  const r = regionById(rid), rest = r && r.kind === 'restaurants', hs = b.heads || [], rc = b.rc || {};
+  const old = ['bo', 'comp', 'ho', 'rmSal', ...(hs.length ? [] : ['oreg'])].filter(k => num(b[k]) && (k !== 'rmSal' || payOn()));
+  return `<p class="note">${rest ? 'Regional cost headings for the restaurants in this region. Each restaurant enters its own amounts on its base figures page.' : 'This region\'s own cost headings and a normal month\'s amount for each. The total is shared out by the regional cost distribution and shows in the P&L as one line, "Regional costs".'} Rename a heading by typing over it.</p>
+    <div class="tw" style="max-width:760px"><table><thead><tr><th class="l">Heading</th>${rest ? '' : '<th>Rs a month</th>'}<th></th></tr></thead><tbody>
+    ${hs.map(h => `<tr><td class="l"><input class="txt" id="rh-${h.id}" data-ch="rhead-name" data-rid="${rid}" data-id="${h.id}" value="${esc(h.n)}" ${disB()}></td>${rest ? '' : `<td>${bIn('baseR:' + rid, 'rc.' + h.id, rc[h.id])}</td>`}<td><button class="btn sm danger" data-act="rhead-del" data-rid="${rid}" data-id="${h.id}" ${disB()}>Delete</button></td></tr>`).join('')}
+    ${rest ? '' : `<tr class="total"><td class="l">Regional costs</td><td>${money(sum(hs.map(h => num(rc[h.id]))) + sum(old.map(k => num(b[k]))))}</td><td></td></tr>`}</tbody></table></div>
+    ${hs.length ? '' : '<p class="note">No headings yet.</p>'}
+    <div class="btns" style="margin-top:6px"><input class="txt" id="rh-new" placeholder="New heading, e.g. Back office staff" ${disB()}><button class="btn" data-act="rhead-add" data-rid="${rid}" ${disB()}>+ Add heading</button></div>
+    ${old.length ? `<p class="callout warn">Older regional figures still here: ${old.map(k => esc(lineLabel(k)) + ' ' + money(b[k])).join(', ')}. They are still counted.</p>` : ''}`;
+}
+// Branch overheads (base figures): the items, the branch manager (when pay is shown), a restaurant's regional costs, and the extra cost line.
+function ohBaseHtml(u, b, S, bIn) {
+  const o = ohBOf(b), tot = ohBSum(o), key = 'base:' + u.id, hs = isRest(u) ? regHeads(u.regionId) : [], rc = b.rc || {};
+  const old = isRest(u) ? ['bo', 'comp', 'ho', 'rmSal', ...(hs.length ? [] : ['oreg'])].filter(k => num(b[k]) && (k !== 'rmSal' || payOn())) : [];
+  const hint = v => S && isNum(v) ? pct(num(v) / S) + ' of sales' : '';
+  return `<div class="lv-h">Branch overheads (Rs a month) · shown in the P&L as one line</div><div class="form">${OH_ITEMS.map(([k, l]) => `<label class="fld"><span>${esc(l)}</span>${bIn(key, 'ohB.' + k, o[k])}<span class="hint">${hint(o[k])}</span></label>`).join('')}
+    ${payOn() ? `<label class="fld"><span>Branch manager salary</span>${bIn(key, 'bm', b.bm)}<span class="hint">${hint(b.bm)}</span></label>` : ''}</div>
+    <p class="note">Branch overheads: ${money(tot)} a month${S ? ' (' + pct(tot / S) + ' of sales)' : ''}${payOn() ? ', plus the branch manager' : ' (the branch manager\'s salary is kept separately: switch on "Show manager pay" to see it)'}.</p>
+    <div class="lv-h">Other cost (outside the usual lines) · shown after branch overheads, hidden when empty</div><div class="form"><label class="fld"><span>Description</span><input class="txt" id="bs-xoN" data-ch="base-txt" data-key="${key}" data-f="xoN" value="${esc(b.xoN || '')}" placeholder="e.g. Security service" ${disB()}></label><label class="fld"><span>Rs a month</span>${bIn(key, 'xo', b.xo)}<span class="hint">${hint(b.xo)}</span></label></div>
+    ${isRest(u) ? `<div class="lv-h">Regional costs (Rs a month) · ${esc((regionById(u.regionId) || {}).name || '')} headings</div><div class="form">${hs.map(h => `<label class="fld"><span>${esc(h.n)}</span>${bIn(key, 'rc.' + h.id, rc[h.id])}</label>`).join('') || '<p class="note">No headings yet: add them under this region · regional cost headings.</p>'}</div>${old.length ? `<p class="callout warn">Older figures still here: ${old.map(k => esc(lineLabel(k)) + ' ' + money(b[k])).join(', ')}. They are still counted.</p>` : ''}` : ''}`;
+}
 const cfgPct = path => /^(bench\.|split\.|disc\.|tax\.(corp|ssclRate|ssclShare|vatRate)$|alerts\.|cats\.\d+\.inputVat$)/.test(path) ? 'data-pct="0,100"' : '';
 const cfgNum = (path, val, attrs = '') => `<input class="num" id="cf-${path.replace(/\./g, '-')}" data-ch="cfg" data-path="${path}" data-type="num" value="${isNum(val) ? val : ''}" ${cfgPct(path)} ${dis()} ${attrs}>`;
 const cfgTxt = (path, val, attrs = '') => `<input class="txt" id="cf-${path.replace(/\./g, '-')}" data-ch="cfg" data-path="${path}" data-type="txt" value="${esc(val ?? '')}" ${dis()} ${attrs}>`;
@@ -2969,7 +3041,7 @@ const SETUP_VIEWS = {
   },
   split() {
     const s = CFG().split || {};
-    return `<div class="card"><h2>Regional cost distribution</h2>${lockBar()}<p class="note">Regional costs (back office staff, compliance, HO fees, regional manager) start 100% with the main branch(es), shared equally. Each large branch takes the large %, each small branch / outlet the small %, taken equally from the main branches. When the main branches would carry less than a large branch, they count as large branches and everyone shares by weight (main and large = large %, small = small %), scaled to 100%. Franchises carry none. Restaurants carry their own.</p>
+    return `<div class="card"><h2>Regional cost distribution</h2>${lockBar()}<p class="note">Regional costs (each region's own headings, entered under Base figures) start 100% with the main branch(es), shared equally. Each large branch takes the large %, each small branch / outlet the small %, taken equally from the main branches. When the main branches would carry less than a large branch, they count as large branches and everyone shares by weight (main and large = large %, small = small %), scaled to 100%. Franchises carry none. Restaurants carry their own.</p>
       <div class="form" style="max-width:520px"><label class="fld"><span>Each large branch (%)</span>${cfgNum('split.large', s.large)}</label><label class="fld"><span>Each small branch / outlet (%)</span>${cfgNum('split.small', s.small)}</label></div></div>
       <div class="card"><h2>How each region's costs are shared (${monthLabel(thisYm())})</h2>${CFG().regions.filter(r => r.kind !== 'restaurants').map(r => { const us = unitsIn(r.id).filter(u => openIn(u, thisYm())), w = regionalWeights(us);
         return `<h3 style="margin:10px 0 4px">${esc(r.name)}</h3><table class="zebra"><thead><tr><th>Branch</th><th class="l">Type</th><th>Share of regional costs</th></tr></thead><tbody>${us.map(u => `<tr><td>${esc(u.name)}</td><td class="l">${esc(UNIT_TYPES[u.type])}${u.type === 'franchise' ? ' (none)' : ''}</td><td data-v="${w[u.id] || 0}" data-pct="1">${pct(w[u.id] || 0)}</td></tr>`).join('')}
@@ -3014,7 +3086,7 @@ const SETUP_VIEWS = {
       <div class="grid2"><div class="card"><h2>Bakery ratios (main & large branches)</h2><div class="form">
         ${[['wastage', 'Wastage'], ['gaspack', 'Gas & packing'], ['branchExp', 'Branch expenses'], ['ss', 'Sales & service staff'], ['oh', 'Branch overheads'], ['bm', 'Branch manager']].filter(([k]) => k !== 'bm' || payOn()).map(([k, l]) => `<label class="fld"><span>${l} (% of sales)</span>${pIn(`bench.bakery.${k}`, B.bakery[k])}</label>`).join('')}</div>
         <div class="lv-h">Production staff: % of the sales of what each unit makes (at its branch and the outlets it supplies)</div><div class="form">${secs.map(sc => `<label class="fld"><span>${esc(sc.name)}</span>${pIn(`bench.bakery.prod.${sc.id}`, B.bakery.prod[sc.id])}<span class="hint">of sales of: ${esc(salesBase(sc.id))}</span></label>`).join('')}</div>
-        <div class="lv-h">Regional costs (% of regional sales)</div><div class="form">${REG_LINES.filter(k => k !== 'rmSal' || payOn()).map(k => `<label class="fld"><span>${esc(lineLabel(k))}</span>${pIn(`bench.bakery.${k}`, B.bakery[k])}</label>`).join('')}</div></div>
+        <div class="lv-h">Regional costs (% of regional sales)</div><div class="form">${REG_LINES.filter(k => k === 'oreg' || num(B.bakery[k])).map(k => `<label class="fld"><span>${esc(lineLabel(k))}</span>${pIn(`bench.bakery.${k}`, B.bakery[k])}</label>`).join('')}</div></div>
       <div class="card"><h2>Outlets</h2><div class="form">${[['wastage', 'Wastage'], ['gaspack', 'Gas & packing'], ['delivery', 'Delivery cost (in branch expenses)'], ['mgr', 'Outlet manager'], ['staff', 'Staff (sales & service)'], ['oh', 'Outlet overheads']].filter(([k]) => k !== 'mgr' || payOn()).map(([k, l]) => `<label class="fld"><span>${l} (% of sales)</span>${pIn(`bench.outlet.${k}`, B.outlet[k])}</label>`).join('')}</div><p class="note">Outlets use the production-staff ratios above for the items they sell.</p></div></div>
       <h2 style="color:var(--brown);margin:18px 0 8px">2 · Restaurants</h2>
       <div class="grid2"><div class="card"><h2>Restaurant product categories</h2><p class="note">Used only by restaurants. Restaurants have one production centre (the kitchen); the cost of sales benchmark is set per category.</p>
@@ -3025,12 +3097,12 @@ const SETUP_VIEWS = {
   },
   base() {
     const c = CFG(), sel = ui.baseSel || (c.units[0] ? 'u:' + c.units[0].id : c.regions[0] ? 'r:' + c.regions[0].id : '');
-    const opts = c.regions.map(r => `<optgroup label="${esc(r.name)}">${r.kind !== 'restaurants' ? `<option value="r:${r.id}"${sel === 'r:' + r.id ? ' selected' : ''}>${esc(r.name)} · regional costs</option>` : ''}${unitsIn(r.id).map(u => `<option value="u:${u.id}"${sel === 'u:' + u.id ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</optgroup>`).join('');
+    const opts = c.regions.map(r => `<optgroup label="${esc(r.name)}"><option value="r:${r.id}"${sel === 'r:' + r.id ? ' selected' : ''}>${esc(r.name)} · regional cost${r.kind === 'restaurants' ? ' headings' : 's'}</option>${unitsIn(r.id).map(u => `<option value="u:${u.id}"${sel === 'u:' + u.id ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</optgroup>`).join('');
     let body = '<p class="note">Add regions and branches under Group structure first.</p>';
     const bIn = (key, path, v) => `<input class="num" id="bs-${path.replace(/\./g, '-')}" data-ch="base" data-key="${key}" data-path="${path}" value="${isNum(v) ? v : ''}" ${basePctAttr(path)} ${disB()}>`;
     if (sel.startsWith('r:')) {
       const rid = sel.slice(2), b = Store.get('baseR:' + rid) || {};
-      body = `<p class="note">The region's monthly costs today, shared out by the regional cost distribution.</p><div class="form">${REG_LINES.filter(k => k !== 'rmSal' || payOn()).map(k => `<label class="fld"><span>${esc(lineLabel(k))} (Rs a month)</span>${bIn('baseR:' + rid, k, b[k])}</label>`).join('')}</div>${payOn() ? '' : '<p class="note">The regional manager salary is hidden: switch on "Show manager pay" to see or change it.</p>'}`;
+      body = regHeadsHtml(rid, b, bIn);
     } else if (sel.startsWith('u:')) {
       const u = unitById(sel.slice(2)); if (u) {
         const b = Store.get('base:' + u.id) || {}, S = sum(u.cats.map(k => num((b.sales || {})[k]))), prod = b.prod || {};
@@ -3040,7 +3112,8 @@ const SETUP_VIEWS = {
             <tr class="total"><td>Total</td><td>${money(S)}</td><td>${money(sum(u.cats.map(k => num((b.rm || {})[k]))))}</td><td>${S ? pct(sum(u.cats.map(k => num((b.rm || {})[k]))) / S) : '—'}</td></tr></tbody></table>`
             : sourcesHtml(u, { ...baseOf(u), ...b, sales: b.sales || {}, rm: b.rm || {}, disc: b.disc || {}, small: b.small || [], prod: b.prod || {} })}
             <p class="note">Categories sold are set under Group structure.</p></div>${isRest(u) ? '' : '<div class="lv-h" style="margin-top:14px">Costs</div>'}
-          <div><div class="form">${isOutletType(u) ? `<label class="fld"><span>Packing % (on all it doesn't make in a kitchen)</span>${bIn('base:' + u.id, 'pack', b.pack)}<span class="hint">${isNum(b.pack) ? 'Gas & packing today: ' + money(packGasRs(u, b.sales || {})) : 'Empty: uses the gas & packing rupees below'}</span></label>` : ''}${[...(isRest(u) ? [] : ['wastage']), ...(usesPackPct(u) ? [] : ['gaspack']), 'branchExp', 'ss', 'oh', ...(payOn() ? ['bm'] : []), ...(isRest(u) ? ['chef', ...REG_LINES.filter(k => k !== 'rmSal' || payOn())] : []), 'fin'].map(k => `<label class="fld"><span>${esc(lineLabel(k).replace('of which ', ''))}${k === 'fin' ? ' (e.g. loan interest)' : ''} (Rs a month)</span>${bIn('base:' + u.id, k, b[k])}<span class="hint">${S && isNum(b[k]) ? pct(num(b[k]) / S) + ' of sales' : ''}</span></label>`).join('')}</div>
+          <div><div class="form">${isOutletType(u) ? `<label class="fld"><span>Packing % (on all it doesn't make in a kitchen)</span>${bIn('base:' + u.id, 'pack', b.pack)}<span class="hint">${isNum(b.pack) ? 'Gas & packing today: ' + money(packGasRs(u, b.sales || {})) : 'Empty: uses the gas & packing rupees below'}</span></label>` : ''}${[...(isRest(u) ? [] : ['wastage']), ...(usesPackPct(u) ? [] : ['gaspack']), 'branchExp', 'ss', ...(isRest(u) ? ['chef'] : []), 'fin'].map(k => `<label class="fld"><span>${esc(lineLabel(k).replace('of which ', ''))}${k === 'fin' ? ' (e.g. loan interest)' : ''} (Rs a month)</span>${bIn('base:' + u.id, k, b[k])}<span class="hint">${S && isNum(b[k]) ? pct(num(b[k]) / S) + ' of sales' : ''}</span></label>`).join('')}</div>
+          ${ohBaseHtml(u, b, S, bIn)}
           ${`<div class="lv-h">Sales & service staff (the cost is above)</div><div class="form"><label class="fld"><span>Senior staff</span>${bIn('base:' + u.id, 'ssSen', b.ssSen)}</label><label class="fld"><span>Junior staff</span>${bIn('base:' + u.id, 'ssJun', b.ssJun)}</label><span class="hint">${num(b.ssSen) + num(b.ssJun) ? 'average ' + full(num(b.ss) / (num(b.ssSen) + num(b.ssJun))) + ' a person' : ''}</span></div>`}${isRest(u) ? `<div class="lv-h">Production staff · one kitchen (the chef goes above)</div><div class="form">${staffFlds('base:' + u.id, 'prod.kitchen', prod.kitchen)}</div>`
           : ''}</div></div>${isRest(u) ? '' : productionHtml(u, b)}`;
       }
@@ -5429,13 +5502,13 @@ function ovScope() {
   if (!A && !B) return head + '<div class="card"><p>No budget or actual figures in this period.</p></div>';
   const kp = (lab, k, kind, sub, ref = R) => ovKpi(lab, A ? RT[k](A) : null, ref ? RT[k](ref) : null, k, kind, sub);
   const ach = A && B && B.sales ? A.sales / B.sales : null;
-  const regP = L => L && rev(L) ? L.back / rev(L) : null, comb = L => L && rev(L) ? (L.oh + L.bm + L.back) / rev(L) : null, hoP = L => L && rev(L) ? L.ho / rev(L) : null;
+  const regP = L => L && rev(L) ? L.back / rev(L) : null, comb = L => L && rev(L) ? (L.oh + L.bm + L.back) / rev(L) : null, hoP = L => L && rev(L) ? (L.ho + num((L.ohB || {}).hof)) / rev(L) : null;
   const typesA = ovTypeRows(sc, ms, 'A'), typesR = ovTypeRows(sc, ms, s.ref === 'k' ? 'K' : 'B'), tA = typesA.reduce((a, r) => ({ s: a.s + r.sales, c: a.c + r.rm + r.staff }), { s: 0, c: 0 }), tR = typesR.reduce((a, r) => ({ s: a.s + r.sales, c: a.c + r.rm + r.staff }), { s: 0, c: 0 });
   const b0 = currentBudget(), lastM = b0 ? b0.months[b0.months.length - 1] : months()[months().length - 1], tgtL = scopeL(sc, lastM, 'bp');
   const kpis = `<section id="ovr0"><h2 class="ovsec">Executive overview</h2>${A ? '' : `<div class="callout warn">No complete actuals for ${periodTxt} yet: the ${bl.toLowerCase()} only.</div>`}<div class="ovkpis">
     ${kp(isG ? 'Group sales' : 'Regional sales', 'sales', 'rs', ach != null ? `${pct(ach, 0)} of ${bl.toLowerCase()}` : '', B)}${kp('Gross contribution', 'gc', 'rs')}${kp('Gross contribution %', 'gcp', 'pct')}
     ${ovKpi('Combined production cost', A && tA.s ? tA.c / tA.s : null, tR.s ? tR.c / tR.s : null, 'cmb', 'cost', 'raw material + production staff, of the sales of what is made')}
-    ${kp('Branch overheads', 'ohp', 'cost', 'incl. branch managers')}${ovKpi('Regional costs', regP(A), regP(R), 'reg', 'cost', 'back office, compliance, HO fees, regional manager')}${ovKpi('Combined overheads', comb(A), comb(R), 'comb', 'cost')}
+    ${kp('Branch overheads', 'ohp', 'cost', 'incl. branch managers')}${ovKpi('Regional costs', regP(A), regP(R), 'reg', 'cost', 'each region\'s own cost headings')}${ovKpi('Combined overheads', comb(A), comb(R), 'comb', 'cost')}
     ${isG ? ovKpi('Central overheads (HO fees)', hoP(A), hoP(R), 'ho', 'cost') : ''}
     ${kp('Operating profit (net contribution)', 'nc', 'rs')}${kp('Cash profit (profit after capex)', 'pac', 'rs')}${isG ? kp('Staff incentives paid', 'inc', 'n', 'for the previous month', B) : ''}
     ${ovKpi('Final monthly sales target', tgtL ? tgtL.sales : null, null, 'tgt', 'n', `${monthLabel(lastM)} budget${A && tgtL && P.got.length ? ` · now ${pct(A.sales / P.got.length / tgtL.sales, 0)} of it a month` : ''}`)}</div></section>`;
@@ -5462,7 +5535,7 @@ function ovScope() {
     ${ovHeat(heatUnits.map(u => `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${u.id}">${esc(u.name)}</button>${fr(u)}`), isRestCol.map(x => x[0] === 'ach' ? (s.ref === 'k' ? 'Sales vs budget' : 'Sales vs ' + bl.toLowerCase()) : x[1]), (i, j) => { const [k, , kind] = isRestCol[j], u = heatUnits[i]; if (k === 'wp' && isRest(u)) return { txt: '—', cls: 'hm-n', tip: 'restaurants have no wastage line' }; if ((k === 'stp' || k === 'cmb') && !ovUnits(u, PU[u.id].A || PU[u.id].B).some(r => r.unit)) return { txt: '—', cls: 'hm-n', tip: 'no production at this branch' }; return cellOf(u, k, kind); }, 'Branch')}</div>
     ${!heatUnits.every(isRest) ? `<div class="card"><h3>Wastage, branch by branch · ${periodTxt}</h3>${ovDiverge(heatUnits.filter(u => !isRest(u)).map(u => { const p = PU[u.id], a = p.A ? RT.wp(p.A) : null, r = (s.ref === 'k' ? p.K : p.B) ? RT.wp(s.ref === 'k' ? p.K : p.B) : null; return a == null || r == null ? null : { label: u.name, value: (a - r) * 100, tip: `wastage ${pct(a, 1)} vs ${pct(r, 1)}: Rs ${full((a - r) * p.A.sales)}` }; }).filter(Boolean).sort((x, y) => y.value - x.value), v => `${v >= 0 ? '' : '−'}${Math.abs(v).toFixed(2)} pts`)}<p class="note">Wastage % of sales against the ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}, in percentage points (red = more wastage).</p></div>` : ''}</section>`;
   // Cost and overhead trends
-  const ovSel = s.ohSel || 'comb', ohF = { br: L => s.ohRs ? (L ? L.oh + L.bm : null) : RT.ohp(L), reg: L => s.ohRs ? (L ? L.back : null) : regP(L), comb: L => s.ohRs ? (L ? L.oh + L.bm + L.back : null) : comb(L), ho: L => s.ohRs ? (L ? L.ho : null) : hoP(L) }[ovSel] || (L => comb(L));
+  const ovSel = s.ohSel || 'comb', ohF = { br: L => s.ohRs ? (L ? L.oh + L.bm : null) : RT.ohp(L), reg: L => s.ohRs ? (L ? L.back : null) : regP(L), comb: L => s.ohRs ? (L ? L.oh + L.bm + L.back : null) : comb(L), ho: L => s.ohRs ? (L ? L.ho + num((L.ohB || {}).hof) : null) : hoP(L) }[ovSel] || (L => comb(L));
   const trend3 = f => [{ name: 'Actual', vals: fy.map(m => f(ovScopeMonth(sc, m).A)), color: C_ACT }, { name: bl, vals: fy.map(m => { const x = ovScopeMonth(sc, m); return f(x.A ? x.Bl : x.Bf); }), color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: fy.map(m => f(ovScopeMonth(sc, m).K)), color: C_REF, dash: '2 4' }];
   // like for like: months with actuals use the reporting branches on all three lines; later months show the budget of all branches
   const cmbScope = which => fy.map(m => { const lfl = !!ovScopeMonth(sc, m).A; let sS = 0, c = 0;
@@ -5470,7 +5543,7 @@ function ovScope() {
     return sS ? c / sS : null; });
   const costs = `<section id="ovr4"><h2 class="ovsec">Cost efficiency and overheads</h2><div class="card"><h3>Combined production cost % (raw material + production staff)</h3>${ovLine({ ms: fy, series: [{ name: 'Actual', vals: cmbScope('A'), color: C_ACT }, { name: bl, vals: cmbScope('B'), color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: cmbScope('K'), color: C_REF, dash: '2 4' }], fmt: v => pct(v, 1), zero: false })}</div>
     <div class="card"><header><h3>Overheads</h3><div class="btns"><select id="ov-ohsel" data-ch="ov-ohsel">${[['comb', 'Combined (branch + regional)'], ['br', 'Branch overheads'], ['reg', 'Regional costs'], ...(isG ? [['ho', 'Central overheads (HO fees)']] : [])].map(([k, l]) => `<option value="${k}"${ovSel === k ? ' selected' : ''}>${l}</option>`).join('')}</select>${ovSeg('ohRs', [['false', '% of sales'], ['true', 'Rupees']])}</div></header>
-      ${ovLine({ ms: fy, series: trend3(ohF), fmt: s.ohRs ? money : v => pct(v, 1), zero: !!s.ohRs })}<p class="note">Branch overheads include branch managers; regional costs include the regional manager (never shown on their own). Rupees show whether spending rose; % of sales shows whether sales kept up.</p></div>
+      ${ovLine({ ms: fy, series: trend3(ohF), fmt: s.ohRs ? money : v => pct(v, 1), zero: !!s.ohRs })}<p class="note">Branch overheads include the branch and regional managers (never shown on their own). Rupees show whether spending rose; % of sales shows whether sales kept up.</p></div>
     ${isG ? '' : `<div class="card"><header><h3>Wastage</h3>${ovSeg('wRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovLine({ ms: fy, series: trend3(s.wRs ? RT.w : RT.wp), fmt: s.wRs ? money : v => pct(v, 1), zero: !!s.wRs })}</div>`}</section>`;
   // Group: production units across branches (heatmap)
   let inter = '';
@@ -5671,7 +5744,7 @@ async function sampleData(pinHash) {
   addUnit('u_bd_main', 'Main branch', badulla, 'main', main);
   const wel = bd({ short: 8000, bakery: 22000, cakes: 2000, bread: 8000 }, rmB); Object.assign(wel, { wastage: 30000, gaspack: 0, branchExp: 10000, ss: 77500, oh: 10000, bm: 0 }); addUnit('u_bd_wel', 'Welekade', badulla, 'outlet', wel);
   const con = bd({ short: 8000, bakery: 16000, cakes: 2000, bread: 5000, juice: 2000 }, rmB); Object.assign(con, { wastage: 25000, gaspack: 0, branchExp: 15000, ss: 57500, oh: 95000, bm: 30000 }); addUnit('u_bd_con', 'Container Box', badulla, 'outlet', con);
-  data['baseR:' + badulla] = { bo: 181500, comp: 103250, ho: 250000, rmSal: 120000 };
+  data['baseR:' + badulla] = sampleHeads({ bo: 181500, comp: 103250, ho: 250000 });
   // Other branches (group budget files)
   const where = { legendary: [kandy, 'main'], matale_bakery: [matale, 'main'], anuradhapura: [anu, 'main'], cake_republic: [anu, 'main'], cafe1886: [rest, 'restaurant'], gimanhala: [rest, 'restaurant'], garden_cafe: [rest, 'restaurant'], garden_club: [rest, 'restaurant'] };
   const regTot = {};
@@ -5692,13 +5765,14 @@ async function sampleData(pinHash) {
     if (type !== 'restaurant') for (const [s, p] of Object.entries(base.prod)) { const h = Math.max(1, Math.round(p.cost / 45000)); base.prod[s] = { heads: h, salary: Math.round(p.cost / h) }; }
     const S = Object.values(base.sales).reduce((a, x) => a + x, 0);
     Object.assign(base, { wastage: Math.round(S * 0.025), gaspack: Math.round(b.g), branchExp: Math.round(b.o || S * 0.015), ss: b.ss, oh: Math.round(b.oh * (type === 'restaurant' ? 0.75 : 0.85)), bm: Math.round(b.oh * 0.15) });
-    if (type === 'restaurant') { base.chef = Math.round(b.oh * 0.25 - b.oh * 0.15 + 60000); Object.assign(base, { bo: Math.round(b.bo), comp: Math.round(b.f), ho: Math.round(b.ho), rmSal: 0 }); }
+    if (type === 'restaurant') { base.chef = Math.round(b.oh * 0.25 - b.oh * 0.15 + 60000); const h = sampleHeads({ bo: b.bo, comp: b.f, ho: b.ho }); base.rc = h.rc; base.oreg = h.oreg; data['baseR:' + rid] = { heads: h.heads }; }
     else { const t = regTot[rid] = regTot[rid] || { bo: 0, comp: 0, ho: 0, rmSal: 150000 }; t.bo += b.bo; t.comp += b.f; t.ho += b.ho; }
     addUnit('u_' + b.id, b.name, rid, type, base);
   }
-  for (const [rid, t] of Object.entries(regTot)) data['baseR:' + rid] = { bo: Math.round(t.bo), comp: Math.round(t.comp), ho: Math.round(t.ho), rmSal: t.rmSal };
+  for (const [rid, t] of Object.entries(regTot)) data['baseR:' + rid] = sampleHeads(t);
   return data;
 }
+function sampleHeads(t) { const heads = [{ id: 'h1', n: 'Back office staff' }, { id: 'h2', n: 'Compliance' }, { id: 'h3', n: 'Head office' }], rc = { h1: Math.round(num(t.bo)), h2: Math.round(num(t.comp)), h3: Math.round(num(t.ho)) }; return { heads, rc, oreg: rc.h1 + rc.h2 + rc.h3 }; }
 'use strict';
 /* =====================================================================
    Salgado Budget Planner · events, actions and start-up
@@ -5856,6 +5930,12 @@ document.addEventListener('click', async e => {
     case 'unit-del': { const u = unitById(d.uid); if (!await askConfirm(`Delete ${u.name}? Its base figures, plan and actuals are deleted too.`)) return; await saveCfg(c => { c.units = c.units.filter(x => x.id !== u.id); }); for (const k of [...Store.keys('base:' + u.id), ...Store.keys('plan:' + u.id), ...Store.keys('act:' + u.id + ':')]) await Store.del(k); return go(); }
     case 'model-add-old': await saveCfg(c => { c.models.push({ id: newId(), type: 'small_branch', name: 'New outlet model', sales: {}, rm: {}, wastage: 3, gaspack: 2, branchExp: 3, ss: 7, oh: 6, bm: 3 }); }); return go();
     case 'model-del': if (!await askConfirm('Delete this model?')) return; await saveCfg(c => { c.models.splice(+d.i, 1); }); return go();
+    case 'rhead-add': { if (!isBaseEd()) return; const n = (document.getElementById('rh-new') || {}).value || ''; if (!n.trim()) { toast('Type the heading first.'); return; }
+      await updRec('baseR:' + d.rid, b => { b.heads = b.heads || []; b.heads.push({ id: 'h' + Date.now().toString(36), n: n.trim() }); }); return render(); }
+    case 'rhead-del': { if (!isBaseEd()) return; const h = regHeads(d.rid).find(x => x.id === d.id); if (!h || !await askConfirm(`Delete the heading "${h.n}"? Its base amount${isRestRegion(d.rid) ? 's at the restaurants are' : ' is'} cleared. Actuals already entered keep their totals.`)) return;
+      await updRec('baseR:' + d.rid, b => { b.heads = (b.heads || []).filter(x => x.id !== d.id); if (b.rc) delete b.rc[d.id]; syncTotals(b); });
+      for (const u of unitsIn(d.rid)) { const x = Store.get('base:' + u.id); if (x && x.rc && d.id in x.rc) await updRec('base:' + u.id, b => { delete b.rc[d.id]; syncTotals(b); }); }
+      return render(); }
     case 'cat-add': { const kind = d.kind || 'bakery', name = (($(kind === 'restaurant' ? '#ncr-name' : '#nc-name') || {}).value || '').trim(); if (!name) return toast('Type the category name first.'); await saveCfg(c => { c.cats.push({ id: (kind === 'restaurant' ? 'r' : 'c') + newId().slice(-6), name, section: '', kind, vatExempt: false, inputVat: 40 }); }); return go(); }
     case 'cat-del': { const k = CFG().cats[+d.i]; if (CFG().units.some(u => u.cats.includes(k.id))) return toast('Remove it from every branch first (Group structure).'); await saveCfg(c => { c.cats.splice(+d.i, 1); }); return go(); }
     case 'sec-add': { const name = ($('#ns-name').value || '').trim(); if (!name) return toast('Type the name first.'); await saveCfg(c => { c.sections.push({ id: 's' + newId().slice(-6), name, cats: [] }); }); return go(); }
@@ -6068,7 +6148,7 @@ document.addEventListener('change', async e => {
       const key = `${d.prefix}:${d.period}`, rec = Store.get(key);
       if (rec && rec.submitted) { toast('This month is locked.'); return render(); }
       const v = val.trim() === '' ? undefined : num(val);
-      await updRec(key, r => { r.v = r.v || {}; if (d.c) { r.v[d.k] = r.v[d.k] || {}; if (v === undefined) delete r.v[d.k][d.c]; else r.v[d.k][d.c] = v; } else if (v === undefined) delete r.v[d.k]; else r.v[d.k] = v; r.at = new Date().toISOString(); }, { v: {} });
+      await updRec(key, r => { r.v = r.v || {}; if (d.k === 'ohB' && !r.v.ohB) r.v.ohB = ohBOf(r.v); if (d.c) { r.v[d.k] = r.v[d.k] || {}; if (v === undefined) delete r.v[d.k][d.c]; else r.v[d.k][d.c] = v; } else if (v === undefined) delete r.v[d.k]; else r.v[d.k] = v; syncTotals(r.v); r.at = new Date().toISOString(); }, { v: {} });
       return render();
     }
     // Set-up
@@ -6121,8 +6201,12 @@ document.addEventListener('change', async e => {
     case 'sec-cat': { if (!isUnlocked()) return render(); ui.secEdit = ui.secEdit || Object.fromEntries(catsOfKind('bakery').map(k => [k.id, k.section || ''])); if (el.checked) ui.secEdit[d.k] = d.sec; else if (ui.secEdit[d.k] === d.sec) ui.secEdit[d.k] = ''; return render(); }
     case 'base': {
       if (!isBaseEd()) { toast(online() ? 'Base figures: operations head and super admin only.' : 'Unlock with the admin password first.'); return render(); }
-      const v = val.trim() === '' ? undefined : num(val); await updRec(d.key, b => setPath(b, d.path, v)); return render();
+      const v = val.trim() === '' ? undefined : num(val); await updRec(d.key, b => { if (d.path.startsWith('ohB.') && !b.ohB) b.ohB = ohBOf(b); setPath(b, d.path, v); syncTotals(b); }); return render();
     }
+    case 'base-txt': if (!isBaseEd()) return render(); await updRec(d.key, b => { b[d.f] = val.trim(); }); return render();
+    case 'rhead-name': if (!isBaseEd()) return render(); await updRec('baseR:' + d.rid, b => { const h = (b.heads || []).find(x => x.id === d.id); if (h) h.n = val.trim() || h.n; }); return render();
+    case 'xon': { const u = unitById(d.uid); if (!u || !can.plan()) return render(); const before = planInputs(u, PYM()).xoN || ''; if (val.trim() === before) return;
+      await updPlan(u, PYM(), p => { p.xoN = val.trim(); }); await logChange(u, PYM(), 'xoN', 'Other cost description', before || '(none)', val.trim() || '(none)'); return render(); }
     case 'restore': {
       const f = el.files && el.files[0]; el.value = ''; if (!f) return;
       if (!await needUnlock('Restoring a backup replaces all data.')) return;
