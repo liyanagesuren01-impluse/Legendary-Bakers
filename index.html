@@ -568,7 +568,7 @@ function defaultConfig(pinHash) {
     v: 1, plan: { start: ymAdd(thisYm(), 1), n: 12 },
     regions: [], units: [], sections: defaultSections(), cats: defaultCats(), models: defaultModels(),
     split: { large: 20, small: 10 }, disc: {},
-    tax: { corp: 15, ssclRate: 2.5, ssclThreshold: 36000000, ssclShare: 100, vatRate: 18, vatThreshold: 60000000 },
+    tax: { corp: 15, ssclRate: 2.5, ssclMonthly: 3000000, ssclTrade: 50, ssclOther: 85, ssclFrom: '2026-12', vatRate: 18, vatThreshold: 60000000 },
     bench: defaultBench(), alerts: { amber: 5, red: 10 }, pinHash, opsHash: null, budgetId: null,
   };
 }
@@ -636,13 +636,34 @@ const scopeAllRest = scope => { const us = scopeUnits(scope); return us.length >
 // discMiss[] (categories with no discount set), gp, wastage, gaspack, branchExp, gc,
 // prodS{unit}, secSales{unit} (sales its production unit makes, across the outlets it supplies), chef, prod, ss, oh (incl. maint), maint, bm, nc,
 // bo, comp, ho, rmSal, back, pbt, tax, np, capex, pac (profit after Capex)
-const COST_KEYS = ['fin', 'rm', 'tr', 'wastage', 'gaspack', 'branchExp', 'capex', 'maint', 'prod', 'chef', 'ss', 'inc', 'oh', 'bm', 'ohbm', 'borm', 'xo', 'bo', 'comp', 'ho', 'rmSal', 'oreg', 'back', 'tax'];
+const COST_KEYS = ['sscl', 'fin', 'rm', 'tr', 'wastage', 'gaspack', 'branchExp', 'capex', 'maint', 'prod', 'chef', 'ss', 'inc', 'oh', 'bm', 'ohbm', 'borm', 'xo', 'bo', 'comp', 'ho', 'rmSal', 'oreg', 'back', 'tax'];
 const isCostKey = k => COST_KEYS.includes(k) || k.startsWith('xoC.') || k.startsWith('rmC.') || k.startsWith('trC.') || k.startsWith('prodS.') || k.startsWith('incS.');
-function blankL() { return { sales: 0, salesC: {}, osales: 0, osalesC: {}, supC: {}, supV: 0, trFromC: {}, discMiss: [], rm: 0, rmC: {}, tr: 0, trC: {}, gp: 0, wastage: 0, gaspack: 0, branchExp: 0, capex: 0, maint: 0, gc: 0, prodS: {}, chef: 0, prod: 0, ss: 0, inc: 0, incS: {}, oh: 0, ohB: {}, bm: 0, xo: 0, xoC: {}, nc: 0, bo: 0, comp: 0, ho: 0, rmSal: 0, oreg: 0, back: 0, fin: 0, pbt: 0, tax: 0, np: 0, pac: 0, secSales: {}, n: 0 }; }
-function finalize(L, u) {
+// SSCL (Social Security Contribution Levy): worked out per branch and month on its own sales; goods sold to other branches carry none.
+// Payable only in a month in which the branch's sales are over the monthly threshold. Trading (buying & selling) items are liable on one share of
+// their sales, everything else on another. All of it is set under Set-up › Tax, with each category's treatment.
+const SSCL_KINDS = { other: 'Own production and other sales', trade: 'Trading (buying & selling)', none: 'Not liable (sales to other branches)' };
+const ssclSet = () => { const t = CFG().tax || {}, n = (k, d) => isNum(t[k]) ? num(t[k]) : d; return { rate: n('ssclRate', 2.5), min: n('ssclMonthly', 3000000), trade: n('ssclTrade', 50), other: n('ssclOther', 85), from: t.ssclFrom || '2026-12' }; };
+const ssclKind = c => { const k = catById(c); if (SSCL_KINDS[k.sscl]) return k.sscl; const n = k.name || ''; return /^(for|to) (salgado|sb\b|other branch)/i.test(n) ? 'none' : c === 'buysell' || c === 'r_resale' || /buy(ing)?\s*(&|and)\s*sell|bought[- ]in|resale/i.test(n) ? 'trade' : 'other'; };
+function ssclParts(salesC, ym) { // ym left out = the base figures ("today")
+  const t = ssclSet(), o = { trade: 0, other: 0, none: 0 };
+  for (const [c, v] of Object.entries(salesC || {})) o[ssclKind(c)] += num(v);
+  const S = o.trade + o.other, liable = Math.max(0, o.trade) * t.trade / 100 + Math.max(0, o.other) * t.other / 100, on = (!ym || ym >= t.from) && S > t.min;
+  return { ...o, sales: S, liable, on, amt: on ? liable * t.rate / 100 : 0 };
+}
+const ssclOf = (salesC, ym) => ssclParts(salesC, ym).amt;
+// A budget approved before SSCL was added: the stored figures stay as approved; SSCL is worked out on its sales when it is read.
+function withSscl(L, ym) {
+  if (!L || L.sscl != null) return L;
+  const x = ssclOf(L.salesC, ym), X = { ...L, sscl: x }; if (!x) return X;
+  ['gp', 'gc', 'nc', 'pbt'].forEach(k => { X[k] = L[k] - x; });
+  X.tax = Math.max(0, X.pbt) * num(CFG().tax.corp) / 100; X.np = X.pbt - X.tax; X.pac = X.np - (X.capex || 0); return X;
+}
+function blankL() { return { sscl: 0, sales: 0, salesC: {}, osales: 0, osalesC: {}, supC: {}, supV: 0, trFromC: {}, discMiss: [], rm: 0, rmC: {}, tr: 0, trC: {}, gp: 0, wastage: 0, gaspack: 0, branchExp: 0, capex: 0, maint: 0, gc: 0, prodS: {}, chef: 0, prod: 0, ss: 0, inc: 0, incS: {}, oh: 0, ohB: {}, bm: 0, xo: 0, xoC: {}, nc: 0, bo: 0, comp: 0, ho: 0, rmSal: 0, oreg: 0, back: 0, fin: 0, pbt: 0, tax: 0, np: 0, pac: 0, secSales: {}, n: 0 }; }
+function finalize(L, u, ym) {
   L.sales = sum(Object.values(L.salesC)); L.rm = sum(Object.values(L.rmC)); L.tr = sum(Object.values(L.trC || {}));
   L.osales = sum(Object.values(L.osalesC || {})); L.supV = sum(Object.values(L.supC || {}));
-  L.gp = L.sales + L.osales - L.rm - L.tr; L.gc = L.gp - L.wastage - L.gaspack - L.branchExp;
+  L.sscl = ssclOf(L.salesC, ym);
+  L.gp = L.sales + L.osales - L.sscl - L.rm - L.tr; L.gc = L.gp - L.wastage - L.gaspack - L.branchExp;
   L.prod = sum(Object.values(L.prodS)) + L.chef;
   L.inc = sum(Object.values(L.incS || {}));                    // staff incentives paid this month (for last month's performance)
   L.xo = sum(Object.values(L.xoC || {}));                  // a cost outside the usual lines (description + amount), after branch overheads
@@ -689,7 +710,7 @@ function getV(L, k) {
   return L[k];
 }
 function lineLabel(k) {
-  const M = { sales: 'Sales', osales: 'Outlet sales (to outlets, after discount)', rev: 'Sales incl. outlet sales', rm: 'Raw material cost', tr: 'Purchases from main branch', gp: 'Gross profit', wastage: 'Wastage', gaspack: 'Gas & packing', branchExp: 'Branch expenses', capex: 'Capex', maint: 'of which Maintenance',
+  const M = { sales: 'Sales', osales: 'Outlet sales (to outlets, after discount)', rev: 'Sales incl. outlet sales', rm: 'Raw material cost', tr: 'Purchases from main branch', sscl: 'SSCL', gp: 'Gross profit', wastage: 'Wastage', gaspack: 'Gas & packing', branchExp: 'Branch expenses', capex: 'Capex', maint: 'of which Maintenance',
     gc: 'Gross contribution', prod: 'Production staff', chef: 'of which Chef', ss: 'Sales & service staff', inc: 'Staff incentives', oh: 'Branch overheads', bm: 'Branch manager', ohbm: 'Branch overheads', borm: 'Back office staff', pac: 'Profit after Capex', nc: 'Net contribution',
     xo: 'Other costs', bo: 'Back office staff (old)', comp: 'Compliance cost (old)', ho: 'HO fees (old)', rmSal: 'Regional manager salary (old)', oreg: 'Regional costs', back: 'Regional costs', fin: 'Finance cost', pbt: 'Profit before tax', tax: 'Corporate tax', np: 'Net profit' };
   if (k.startsWith('salesC.')) return catById(k.slice(7)).name;
@@ -708,6 +729,7 @@ function plRows(opts = {}) {
   add('sales', 'total');
   if (opts.cats) Object.keys(L.salesC).filter(c => L.salesC[c]).forEach(c => add('salesC.' + c, 'sub'));
   if (Math.abs(L.osales || 0) >= 0.5) add('osales', 'inc');
+  if (Math.abs(L.sscl || 0) >= 0.5) add('sscl'); // a deduction straight after turnover
   add('rm'); if (Math.abs(L.tr || 0) >= 0.5) add('tr');
   add('gp', 'total'); if (!opts.rest) add('wastage'); add('gaspack'); add('branchExp');
   add('gc', 'total'); add('prod');
@@ -726,7 +748,7 @@ function plRows(opts = {}) {
 // (own sales + the outlets' selling value of what it supplies); raw material by category on what was made; everything else on sales + outlet sales.
 function shareBase(L, k) {
   if (!L) return 0;
-  if (k === 'ss' || k === 'wastage' || k.startsWith('salesC.')) return L.sales;
+  if (k === 'ss' || k === 'wastage' || k === 'sscl' || k.startsWith('salesC.')) return L.sales;
   if (k.startsWith('rmC.')) { const c = k.slice(4); return (L.salesC[c] || 0) + ((L.supC || {})[c] || 0); }
   if (k.startsWith('trC.')) return L.salesC[k.slice(4)] || 0;
   if (k === 'rm' || k === 'tr') return rmBase(L);
@@ -738,6 +760,7 @@ function ratioRows(L, opts = {}) {
   const R = [];
   const r = (k, label, v) => { const base = shareBase(L, k); R.push({ k, label, v: base ? v / base : null }); };
   if (!L) return R;
+  if (L.sscl) r('sscl', 'SSCL (of own sales)', L.sscl);
   r('rm', 'Raw material cost', L.rm);
   Object.keys({ ...L.salesC, ...(L.supC || {}) }).filter(c => L.salesC[c] || (L.supC || {})[c]).forEach(c => { if ((L.trC || {})[c]) r('trC.' + c, '  Purchases · ' + catById(c).name + ' (of its sales)', L.trC[c]); if ((L.rmC || {})[c]) r('rmC.' + c, '  RM · ' + catById(c).name + ((L.supC || {})[c] ? ' (of all it makes)' : ''), L.rmC[c]); });
   if (L.tr) r('tr', 'Purchases from main branch', L.tr);
@@ -1083,7 +1106,7 @@ function regionPlan(rid, ym) {
       const ri = regionPlanInputs(rid, ym);
       distributeRegional(us, out, Object.fromEntries(REG_LINES.map(k => [k, k === 'rmSal' ? ri.rmSalRs : Math.max(0, num(ri.fix[k]))])), false, ri.alloc);
     }
-    us.forEach(u => finalize(out[u.id], u));
+    us.forEach(u => finalize(out[u.id], u, ym));
     return out;
   });
 }
@@ -1194,7 +1217,7 @@ function regionActual(rid, ym) {
       if (totals) distributeRegional(us, out, totals, true, regionPlanInputs(rid, ym).alloc);
       if (reg && isNum(reg.v.incRm) && !inUs.some(u => (apInc[u.id] || {}).rm)) { const w = regionalWeights(us); for (const [id, x] of Object.entries(w)) if (out[id]) out[id].incS.rm = (out[id].incS.rm || 0) + num(reg.v.incRm) * x; }
     }
-    Object.keys(out).forEach(id => finalize(out[id], unitById(id)));
+    Object.keys(out).forEach(id => finalize(out[id], unitById(id), ym));
     return { out, meta, reg, regPlanned };
   });
 }
@@ -1235,7 +1258,7 @@ function regionBench(rid, ym, src = 'actual') {
       const K = CFG().bench.bakery, R = sum(Object.values(out).map(L => sum(Object.values(L.salesC))));
       distributeRegional(us, out, Object.fromEntries(REG_LINES.map(k => [k, R * num(K[k]) / 100])));
     }
-    Object.keys(out).forEach(id => finalize(out[id], unitById(id)));
+    Object.keys(out).forEach(id => finalize(out[id], unitById(id), ym));
     return out;
   });
 }
@@ -1271,7 +1294,7 @@ function unitL(u, ym, kind) {
   if (kind === 'bench') return regionBench(u.regionId, ym)[u.id] || null;
   if (kind === 'benchB') return regionBench(u.regionId, ym, currentBudget() ? 'budget' : 'plan')[u.id] || null;
   if (kind === 'base') return baseRegionPL(u.regionId)[u.id] || null;
-  if (kind === 'budget') { const b = currentBudget(), L = b && b.data[u.id] ? b.data[u.id][ym] || null : null; return L && L.inc == null ? { ...L, inc: 0, incS: {} } : L; } // budgets approved before incentives were added
+  if (kind === 'budget') { const b = currentBudget(), L = b && b.data[u.id] ? b.data[u.id][ym] || null : null; return L ? Engine.m(`bl:${u.id}:${ym}`, () => withSscl(L.inc == null ? { ...L, inc: 0, incS: {} } : L, ym)) : L; } // budgets approved before incentives were added
   if (kind === 'bp') return inBudget(ym) ? unitL(u, ym, 'budget') : unitL(u, ym, 'plan');
   return null;
 }
@@ -1301,7 +1324,7 @@ function actualMeta(scope, ym) {
 // ---------- What-if (scenario) on a set of unit P&Ls ----------
 // w: { salesPct, rmPts{cat|'_all'}, prodPct, wastagePts, backPct }
 const whatIfActive = w => !!w && (num(w.salesPct) || num(w.pricePct) || num(w.salesAmt) || num(w.prodPct) || num(w.wastagePts) || num(w.backPct) || Object.values(w.rmPts || {}).some(x => num(x)));
-function applyWhatIf(L, u, w) {
+function applyWhatIf(L, u, w, ym) {
   if (!L) return L;
   const X = clone(L), f = 1 + num(w.salesPct) / 100;
   for (const c of new Set([...Object.keys(L.salesC), ...Object.keys(L.rmC || {})])) {
@@ -1319,11 +1342,11 @@ function applyWhatIf(L, u, w) {
   for (const s of Object.keys(X.prodS)) X.prodS[s] = L.prodS[s] * (1 + num(w.prodPct) / 100);
   X.chef = L.chef * (1 + num(w.prodPct) / 100);
   REG_LINES.forEach(k => { X[k] = L[k] * (1 + num(w.backPct) / 100); });
-  return finalize(X, u);
+  return finalize(X, u, ym);
 }
 function scopeWhatIf(scope, ym, kind, w) {
   if (num(w.salesAmt)) { const B = scopeL(scope, ym, kind), S = B ? B.sales : 0; w = { ...w, salesPct: num(w.salesPct) + (S ? num(w.salesAmt) / S * 100 : 0) }; } // rupees a month → % of this month's sales
-  const pairs = scopeUnits(scope).map(u => [u, applyWhatIf(unitL(u, ym, kind), u, w)]).filter(p => p[1]);
+  const pairs = scopeUnits(scope).map(u => [u, applyWhatIf(unitL(u, ym, kind), u, w, ym)]).filter(p => p[1]);
   return pairs.length ? sumScope(pairs) : null;
 }
 
@@ -1833,8 +1856,9 @@ VIEWS.planner = {
     const fixRow = k => `<div class="lv"><div class="nm">${esc(LEVER_LABEL[k] || lineLabel(k).replace('of which ', ''))}<small>today ${money(b0[k])} → ${money(pi.fix[k])} a month</small></div><div class="pay">${stepper(`fix-${k}`, Math.round(pi.fix[k]), 5000, `data-act="step" data-kind="fix" data-k="${k}"`)}</div></div>`;
     return head + priceLeversHtml(u.regionId, PYM()) + `<p class="note" style="margin-top:8px">Wastage and gas & packing are a share of sales. Staff, branch expenses and overheads are fixed rupees a month. Every change carries into later months until changed again.</p>
       <div class="lv-h">Variable costs (% of sales)</div>${[...(isRest(u) ? [] : ['wastage']), 'gaspack'].map(row).join('')}
+      ${P ? `<div class="lv"><div class="nm">SSCL<small>${P.sscl ? `${ssclSet().rate}% on ${ssclSet().trade}% of trading and ${ssclSet().other}% of other sales` : PYM() !== 'today' && PYM() < ssclSet().from ? `applies from ${monthLabel(ssclSet().from)}` : `none: sales are not over Rs ${full(ssclSet().min)} a month`}</small></div><div class="val">${money(P.sscl)}</div></div>` : ''}
       <div class="lv-h">Fixed branch costs (Rs a month)</div>${fixRow('branchExp')}
-      <div class="lv"><div class="nm"><b>Gross contribution</b><small>sales − RM − wastage − gas & packing − branch expenses</small></div><div class="val">${P ? pct(P.gc / (P.sales || 1)) : '—'}</div></div>
+      <div class="lv"><div class="nm"><b>Gross contribution</b><small>sales − SSCL − RM − wastage − gas & packing − branch expenses</small></div><div class="val">${P ? pct(P.gc / (P.sales || 1)) : '—'}</div></div>
       <div class="lv-h">Staff (senior / junior people · this month's change)</div>${Object.keys(pi.staff).filter(g => g !== 'ss').concat('ss').map(g => staffLever(u, pi, g)).join('')}
       <div class="lv-h">Overheads (Rs a month)</div>${['oh', ...(isRest(u) ? ['chef'] : []), ...(pi.fix.fin || num(b0.fin) ? ['fin'] : [])].map(fixRow).join('')}${xoLever(u, pi, b0)}
       ${isRest(u) ? `<div class="lv-h">Regional costs (Rs a month)</div>${FIX_REG.map(fixRow).join('')}` : regionalLeversHtml(u.regionId, PYM())}
@@ -1870,6 +1894,7 @@ function todayLeversHtml(u) {
   return `<div style="margin:8px 0">${daySeg()}</div>
     <p class="note">Today's figures (base). Change them under Set-up › Base figures, with the PIN.</p>
     <div class="lv-h">Product categories</div>${u.cats.map(c => `<div class="lv"><div class="nm">${esc(catById(c).name)}<small>${m(num(b.sales[c]))}${isSupplied(u, c) ? ` · from ${esc(unitById(srcOf(u, c).from).name)}, discount ${discOf(u, c) == null ? '<b class="neg">not set</b>' : discOf(u, c) + '%'}` : ` · RM ${pct(basePct(u).rm[c] / 100)}`}</small></div><button class="btn sm danger" data-act="cat-remove" data-k="${c}" title="Remove this category from ${esc(u.name)}">✕</button></div>`).join('')}
+    <div class="lv"><div class="nm">SSCL</div><div class="val">${m(L.sscl)}</div></div>
     <div class="lv-h">Costs</div>${['wastage', 'gaspack', 'branchExp'].map(k => `<div class="lv"><div class="nm">${esc(lineLabel(k))}</div><div class="val">${m(L[k])}</div></div>`).join('')}
     <div class="lv"><div class="nm"><b>Gross contribution</b></div><div class="val">${m(L.gc)}</div></div>
     ${Object.entries(L.prodS).map(([s, v]) => `<div class="lv"><div class="nm">Production · ${esc(secById(s).name)}<small>${(() => { const x = prodCostsBase(u)[s]; return x ? `${x.sen} senior · ${x.jun} junior · average ${full(x.salary)}` : ''; })()}</small></div><div class="val">${m(v)}</div></div>`).join('')}
@@ -2333,6 +2358,13 @@ function entryCard(t) {
           : row(catById(c).name + ' · raw material cost' + (u.cats.includes(c) ? (suppliedCats(u).includes(c) ? ' (incl. goods for outlets)' : '') : ' (goods for outlets)'), 'rm', c, bud ? bud.rmC[c] || 0 : null);
       });
     }
+    { // turnover and the SSCL on it (worked out, never typed)
+      const sOf = o => sum(u.cats.map(c => num(((o || {}).sales || {})[c]))), X = ssclParts(Object.fromEntries(u.cats.map(c => [c, num((v.sales || {})[c])])), ymRef), T = ssclSet();
+      const pS = prevA ? sOf(prevA.v) : null, pX = prevA ? ssclOf(Object.fromEntries(u.cats.map(c => [c, num((prevA.v.sales || {})[c])])), prevYm) : null, S = sOf(v), f = x => x == null ? '—' : full(x), b = x => bud ? full(x * share) : '—', e = isMonth ? '<td></td>' : '';
+      rows += `<tr class="total"><td>Turnover (total sales)</td><td>${f(S)}</td><td class="note">${f(pS)}</td><td class="note">${b(bud && bud.sales)}</td>${e}</tr>`;
+      if (isMonth) rows += `<tr><td>(−) SSCL <span class="note">worked out by the planner${ymRef < T.from ? `: applies from ${monthLabel(T.from)}` : X.on ? `: ${T.rate}% on ${T.trade}% of trading sales and ${T.other}% of other sales` : `: none, sales are not over Rs ${full(T.min)} this month`}</span></td><td>${f(X.amt)}</td><td class="note">${f(pX)}</td><td class="note">${b(bud && bud.sscl)}</td>${e}</tr>
+        <tr class="total"><td>Turnover after SSCL</td><td>${f(S - X.amt)}</td><td class="note">${pS == null ? '—' : f(pS - pX)}</td><td class="note">${b(bud && bud.sales - bud.sscl)}</td>${e}</tr>`;
+    }
     rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">Costs</td></tr>`;
     (isMonth ? ACT_LINES(u).concat(hasFin(u) ? ['fin'] : []) : ACT_LINES(u).filter(k => k === 'wastage' || k === 'gaspack')).forEach(k => {
       if (k !== 'oh') { rows += row(actLabel(k), k, null, bud ? bud[k] : null); return; }
@@ -2638,6 +2670,7 @@ const SI = { budget: 'අයවැය', plan: 'සැලැස්ම (තවම 
 const SI_ROWS = [
   [['sales'], 'විකුණුම්', 'total'],
   [['osales'], 'අලෙවිසැල් වලට සැපයූ බඩු (වට්ටමෙන් පසු)', 'inc', true],
+  [['sscl'], 'සමාජ ආරක්ෂණ දායකත්ව බද්ද (SSCL)', '', true],
   [['rm'], 'අමු ද්‍රව්‍ය වියදම'],
   [['tr'], 'ප්‍රධාන ශාඛාවෙන් ගත් බඩු', '', true],
   [['gp'], 'දළ ලාභය', 'total'],
@@ -2813,7 +2846,7 @@ function ohBaseHtml(u, b, S, bIn) {
     <div class="lv-h">Other cost (outside the usual lines) · shown after branch overheads, hidden when empty</div><div class="form"><label class="fld"><span>Description</span><input class="txt" id="bs-xoN" data-ch="base-txt" data-key="${key}" data-f="xoN" value="${esc(b.xoN || '')}" placeholder="e.g. Security service" ${disB()}></label><label class="fld"><span>Rs a month</span>${bIn(key, 'xo', b.xo)}<span class="hint">${hint(b.xo)}</span></label></div>
     ${isRest(u) ? `<div class="lv-h">Regional costs (Rs a month) · ${esc((regionById(u.regionId) || {}).name || '')} headings</div><div class="form">${hs.map(h => `<label class="fld"><span>${esc(h.n)}</span>${bIn(key, 'rc.' + h.id, rc[h.id])}</label>`).join('') || '<p class="note">No headings yet: add them under this region · regional cost headings.</p>'}</div>${old.length ? `<p class="callout warn">Older figures still here: ${old.map(k => esc(lineLabel(k)) + ' ' + money(b[k])).join(', ')}. They are still counted.</p>` : ''}` : ''}`;
 }
-const cfgPct = path => /^(bench\.|split\.|disc\.|tax\.(corp|ssclRate|ssclShare|vatRate)$|alerts\.|cats\.\d+\.inputVat$)/.test(path) ? 'data-pct="0,100"' : '';
+const cfgPct = path => /^(bench\.|split\.|disc\.|tax\.(corp|ssclRate|ssclTrade|ssclOther|vatRate)$|alerts\.|cats\.\d+\.inputVat$)/.test(path) ? 'data-pct="0,100"' : '';
 const cfgNum = (path, val, attrs = '') => `<input class="num" id="cf-${path.replace(/\./g, '-')}" data-ch="cfg" data-path="${path}" data-type="num" value="${isNum(val) ? val : ''}" ${cfgPct(path)} ${dis()} ${attrs}>`;
 const cfgTxt = (path, val, attrs = '') => `<input class="txt" id="cf-${path.replace(/\./g, '-')}" data-ch="cfg" data-path="${path}" data-type="txt" value="${esc(val ?? '')}" ${dis()} ${attrs}>`;
 function setupHtml() {
@@ -3058,12 +3091,22 @@ const SETUP_VIEWS = {
       ${rc.map(k => `<tr><td>${esc(k.name)}</td>${rr.map(r => `<td>${cfgNum(`disc.${r.id}.${k.id}`, ((c.disc || {})[r.id] || {})[k.id], 'style="max-width:90px"')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''; })()}</div>`;
   },
   tax() {
-    const t = CFG().tax;
-    return `<div class="card"><h2>Tax</h2>${lockBar()}<div class="form" style="max-width:820px">
-      <label class="fld"><span>Corporate tax rate (%)</span>${cfgNum('tax.corp', t.corp)}<span class="hint">Worked out per branch on its profit before tax.</span></label>
-      <label class="fld"><span>SSCL rate (%)</span>${cfgNum('tax.ssclRate', t.ssclRate)}</label><label class="fld"><span>SSCL threshold (Rs a year)</span>${cfgNum('tax.ssclThreshold', t.ssclThreshold)}</label><label class="fld"><span>Share of sales liable to SSCL (%)</span>${cfgNum('tax.ssclShare', t.ssclShare)}</label>
+    const t = CFG().tax, q = ssclSet();
+    return `<div class="card"><h2>Corporate tax</h2>${lockBar()}<div class="form" style="max-width:820px">
+      <label class="fld"><span>Corporate tax rate (%)</span>${cfgNum('tax.corp', t.corp)}<span class="hint">Worked out per branch on its profit before tax.</span></label></div>
+      <p class="note">Used in budgets, actuals and every P&L.</p></div>
+      <div class="card"><h2>VAT</h2><div class="form" style="max-width:820px">
       <label class="fld"><span>VAT rate (%)</span>${cfgNum('tax.vatRate', t.vatRate)}</label><label class="fld"><span>VAT threshold (Rs a year)</span>${cfgNum('tax.vatThreshold', t.vatThreshold)}</label></div>
-      <p class="note">SSCL and VAT are used by the VAT readiness tab. Budgets and P&Ls show corporate tax only.</p></div>`;
+      <p class="note">Used only in the VAT readiness tab. VAT is never applied to budgets or actuals.</p></div>
+      <div class="card"><h2>SSCL</h2><div class="form" style="max-width:820px">
+      <label class="fld"><span>SSCL rate (%)</span>${cfgNum('tax.ssclRate', q.rate)}</label>
+      <label class="fld"><span>Applies to branches with sales over (Rs a month)</span>${cfgNum('tax.ssclMonthly', q.min)}</label>
+      <label class="fld"><span>Trading items: share of sales liable (%)</span>${cfgNum('tax.ssclTrade', q.trade)}</label>
+      <label class="fld"><span>All other items: share of sales liable (%)</span>${cfgNum('tax.ssclOther', q.other)}</label>
+      <label class="fld"><span>Applies from</span><input type="month" class="txt" id="cf-tax-ssclFrom" data-ch="cfg" data-path="tax.ssclFrom" data-type="month" value="${esc(q.from)}" ${dis()}></label></div>
+      <p class="note">Worked out for each branch and month: if the branch's sales are over the limit, SSCL = rate × (trading sales × their share + other sales × their share). Goods sold to other branches are left out. A change here recalculates plans, actuals and what-ifs, and budgets approved before SSCL was added. Budgets approved since then keep the SSCL they were approved with.</p>
+      <h3 style="margin:14px 0 4px">How each category is treated</h3><div class="tw"><table class="zebra" style="max-width:820px"><thead><tr><th>Category</th><th class="l">For</th><th class="l">SSCL treatment</th></tr></thead><tbody>
+      ${CFG().cats.map((k, i) => `<tr><td>${esc(k.name)}</td><td class="l">${k.kind === 'restaurant' ? 'Restaurants' : 'Bakeries'}</td><td class="l"><select id="cf-cats-${i}-sscl" data-ch="cfg" data-path="cats.${i}.sscl" data-type="txt" ${dis()} aria-label="SSCL treatment of ${esc(k.name)}">${Object.entries(SSCL_KINDS).map(([v, l]) => `<option value="${v}"${ssclKind(k.id) === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></div>`;
   },
   bench() {
     const c = CFG(), B = c.bench, cats = c.cats, secs = c.sections, idx = k => cats.indexOf(k);
@@ -4921,7 +4964,7 @@ function incTgtCh(d, val, el) {
    ===================================================================== */
 const VAT_DEF = { pass: 100, vol: 0, mix: {}, rmVat: null, gpVat: 100, elVat: 0, waVat: 100, ou: {}, newU: [], transfers: false, mode: 'thr', src: 'bp' };
 const vatSc = () => ({ ...VAT_DEF, ...clone(Store.get('vatsc') || {}) });
-const vatTax = () => { const t = CFG().tax || {}; return { rate: num(t.vatRate), thr: num(t.vatThreshold), sscl: num(t.ssclRate), ssclThr: num(t.ssclThreshold), ssclShare: isNum(t.ssclShare) ? num(t.ssclShare) : 100 }; };
+const vatTax = () => { const t = CFG().tax || {}; return { rate: num(t.vatRate), thr: num(t.vatThreshold), sscl: num(t.ssclRate), ssclThr: ssclSet().min * 12 }; };
 const vatExempt = c => !!catById(c).vatExempt;
 const vatCanEdit = () => !online() || ['director', 'exec'].includes(myRole()); // VAT scenarios: super admin and directors
 const vatMonths = () => perMonths('vat');
@@ -4970,7 +5013,7 @@ function vatNewUnits(sc, scope) {
     const u = { id: 'new:' + n.id, name: (n.name || 'New branch') + ' (scenario)', regionId: n.rid, type: 'outlet', isNew: true, cats: Object.keys(n.sales || {}), cfg: n };
     u.L = ym => { if (n.from && ym < n.from) return null; const L = blankL(); Object.entries(n.sales || {}).forEach(([c, v]) => { L.salesC[c] = num(v); L.rmC[c] = num(v) * (isNum(B.bakery.rm[c]) ? +B.bakery.rm[c] : 50) / 100; });
       const S = sum(Object.values(L.salesC)), O = B.outlet; L.wastage = S * num(O.wastage) / 100; L.gaspack = S * num(O.gaspack) / 100; L.branchExp = S * num(O.delivery) / 100; L.ss = S * num(O.staff) / 100; L.oh = S * num(O.oh) / 100; L.bm = S * num(O.mgr) / 100;
-      return finalize(L, u); };
+      return finalize(L, u, ym); };
     return u;
   });
 }
@@ -5015,11 +5058,11 @@ function vatMonth(u, L, ym, reg, ssclOn, sc, T, supReg) {
   const input = sum(Object.values(inp));
   o.S = S; o.net = net; o.out = out; o.trOut = trOut; o.inp = inp; o.input = input; o.vat = reg ? out - input : 0; o.byCat = byCat;
   o.dRm = sum(Object.values(rm1)) - L.rm; o.dVar = (L.wastage + L.gaspack) * (volR - 1); o.trCost = trCost;
-  o.sscl = ssclOn ? turnover * T.ssclShare / 100 * T.sscl / 100 : 0;
+  o.sscl0 = L.sscl || 0; o.sscl = ssclOf(Object.fromEntries(Object.entries(byCat).map(([c, x]) => [c, x.net])), ym); o.ssclOn = o.sscl > 0; // today's SSCL, and SSCL on the sales after VAT
   o.comp = reg ? num(ou.comp) : 0; o.sav = reg ? num(ou.sav) : 0;
   // profit: revenue now net of VAT, costs follow volume, input VAT recovered (it was a cost before), plus SSCL and compliance
   o.pbt0 = L.pbt; o.np0 = L.np;
-  o.pbt1 = L.pbt + (net - S) - o.dRm - o.dVar + (reg ? input - inp.tr : 0) - trCost - o.sscl - o.comp + o.sav;
+  o.pbt1 = L.pbt + (net - S) - o.dRm - o.dVar + (reg ? input - inp.tr : 0) - trCost + o.sscl0 - o.sscl - o.comp + o.sav;
   o.np1 = o.pbt1 - Math.max(0, o.pbt1) * num(CFG().tax.corp) / 100;
   return o;
 }
@@ -5034,7 +5077,7 @@ function vatRun(scope) {
     const rows = all.filter(u => ids.has(u.id) && u.type !== 'franchise').map(u => {
       const R = regOf[u.id], mo = ms.map(m => { const L = vatL(u, m, sc.src); return L ? vatMonth(u, L, m, !!(R.vat && R.vat <= m), !!(R.sscl && R.sscl <= m), sc, T, supReg) : null; }).filter(Boolean);
       const t = k => sum(mo.map(x => typeof x[k] === 'number' ? x[k] : 0)), ti = k => sum(mo.map(x => x.inp[k]));
-      return { u, R, mo, n: mo.length, S: t('S'), net: t('net'), out: t('out'), trOut: t('trOut'), input: t('input'), vat: t('vat'), sscl: t('sscl'), comp: t('comp'), sav: t('sav'), trCost: t('trCost'), dRm: t('dRm'), dVar: t('dVar'),
+      return { u, R, mo, n: mo.length, S: t('S'), net: t('net'), out: t('out'), trOut: t('trOut'), input: t('input'), vat: t('vat'), sscl: t('sscl'), sscl0: t('sscl0'), comp: t('comp'), sav: t('sav'), trCost: t('trCost'), dRm: t('dRm'), dVar: t('dVar'),
         inp: { rm: ti('rm'), gp: ti('gp'), el: ti('el'), wa: ti('wa'), oth: ti('oth'), tr: ti('tr') }, pbt0: t('pbt0'), pbt1: t('pbt1'), np0: t('np0'), np1: t('np1'), pays: mo.some(x => x.reg), ssclPays: mo.some(x => x.ssclOn) };
     }).filter(r => r.n);
     return { rows, ms, sc, T };
@@ -5050,7 +5093,7 @@ function vatMain() {
     <div class="btns">${perPicker('vat', 'Months')}${seg('vat-src', sc.src, [['bp', 'Budget'], ['actual', 'Actuals']])}
       <label class="tick"><input type="checkbox" data-ch="vat-f" data-f="transfers" ${sc.transfers ? 'checked' : ''} ${d}> Include sales to other branches (transfers)</label>
       ${seg('vat-mode', sc.mode, [['thr', 'Branches over the threshold'], ['all', 'All branches registered']])}</div>
-    <p class="note" style="margin-top:6px">VAT ${T.rate}% · threshold Rs ${full(T.thr)} a year (Rs ${full(T.thr / 4)} a quarter) of taxable sales · SSCL ${T.sscl}% on ${T.ssclShare}% of turnover over Rs ${full(T.ssclThr)} a year — from Set-up › Tax. Each branch is its own company, with its own threshold. Exempt categories (VAT exempt in Set-up, e.g. bread) carry no VAT and don't count towards the threshold. ${sc.transfers ? 'Sales to other branches are included: the selling branch charges VAT on them, and the buying branch recovers it only if it is registered itself.' : 'Sales to other branches are left out, and so is the input VAT on the raw materials for them.'} Budgets and P&Ls elsewhere stay without VAT.</p></div>`;
+    <p class="note" style="margin-top:6px">VAT ${T.rate}% · threshold Rs ${full(T.thr)} a year (Rs ${full(T.thr / 4)} a quarter) of taxable sales · SSCL ${T.sscl}% on ${ssclSet().trade}% of trading and ${ssclSet().other}% of other sales, for branches over Rs ${full(ssclSet().min)} a month — from Set-up › Tax. Each branch is its own company, with its own threshold. Exempt categories (VAT exempt in Set-up, e.g. bread) carry no VAT and don't count towards the threshold. ${sc.transfers ? 'Sales to other branches are included: the selling branch charges VAT on them, and the buying branch recovers it only if it is registered itself.' : 'Sales to other branches are left out, and so is the input VAT on the raw materials for them.'} Budgets and P&Ls elsewhere stay without VAT.</p></div>`;
   const kpi = `<div class="kpis" style="border:0;margin:0 0 12px"><div class="kpi"><div class="lab">Branches paying VAT</div><div class="v">${pay.length} of ${rows.length}</div><div class="sub">${rows.filter(r => r.ssclPays).length} paying SSCL</div></div>
     <div class="kpi"><div class="lab">Net VAT payable</div><div class="v">${money(tot(pay, 'vat'))}</div><div class="sub">output ${money(tot(pay, 'out'))} − input ${money(tot(pay, 'input'))}</div></div>
     <div class="kpi"><div class="lab">SSCL</div><div class="v">${money(tot(rows, 'sscl'))}</div><div class="sub">compliance ${money(tot(rows, 'comp'))} · savings ${money(tot(rows, 'sav'))}</div></div>
@@ -5075,7 +5118,7 @@ function vatDetail(r, X) {
     ${r.trOut ? `<tr><td>Sales to other branches (VAT charged on top)</td><td>${T.rate}%</td><td></td><td></td><td>${rs(r.trOut)}</td></tr>` : ''}</tbody></table></div>
     <table style="margin-top:8px">${st('Output VAT', rs(r.out))}${st('Input VAT: raw materials (category input VAT %, taxable categories only)', rs(r.inp.rm))}${st('Input VAT: gas & packing', rs(r.inp.gp))}${st('Input VAT: water', rs(r.inp.wa))}${st('Input VAT: electricity', rs(r.inp.el))}${st('Input VAT: other VAT-able purchases', rs(r.inp.oth))}${st('Input VAT: purchases from VAT-registered branches', rs(r.inp.tr))}
       ${st('<b>Net VAT payable</b>', `<b>${rs(r.vat)}</b>`)}${st('Sales lost to absorbed VAT and lower volume (net sales after − today)', rs(r.net - r.S))}${st('Raw material and other variable costs saved by the lower volume', rs(-(r.dRm + r.dVar)))}
-      ${st('Input VAT recovered (was a cost before)', rs(r.input - r.inp.tr))}${st('VAT paid on purchases from VAT-registered branches, not recoverable (unregistered)', rs(-r.trCost))}${st('SSCL', rs(-r.sscl))}${st('Compliance cost', rs(-r.comp))}${st('Savings from being VAT compliant', rs(r.sav))}
+      ${st('Input VAT recovered (was a cost before)', rs(r.input - r.inp.tr))}${st('VAT paid on purchases from VAT-registered branches, not recoverable (unregistered)', rs(-r.trCost))}${st('SSCL: change (it is already in today\'s profit)', rs(r.sscl0 - r.sscl))}${st('Compliance cost', rs(-r.comp))}${st('Savings from being VAT compliant', rs(r.sav))}
       ${st('<b>Profit before tax: today → with VAT</b>', `<b>${rs(r.pbt0)} → ${rs(r.pbt1)}</b>`)}${st('<b>Net profit after corporate tax</b>', `<b>${rs(r.np0)} → ${rs(r.np1)}</b>`)}</table></div>`;
 }
 function vatInputsCard(rows, d) {
@@ -5096,7 +5139,7 @@ function vatNewCard(sc, d) {
 function vatPlCard(rows, pay) {
   const t = (list, k) => sum(list.map(r => r[k]));
   const block = (label, list) => { if (!list.length) return ''; const L = [['Sales (net of VAT)', t(list, 'S'), t(list, 'net')], ['Raw materials and other variable costs', null, -(t(list, 'dRm') + t(list, 'dVar'))], ['Input VAT recovered', null, t(list, 'input') - sum(list.map(r => r.inp.tr))],
-      ['VAT on purchases from registered branches (not recoverable)', null, -t(list, 'trCost')], ['SSCL', null, -t(list, 'sscl')], ['VAT compliance cost', null, -t(list, 'comp')], ['Savings from being VAT compliant', null, t(list, 'sav')], ['Profit before tax', t(list, 'pbt0'), t(list, 'pbt1')], ['Net profit (after corporate tax)', t(list, 'np0'), t(list, 'np1')]];
+      ['VAT on purchases from registered branches (not recoverable)', null, -t(list, 'trCost')], ['SSCL', -t(list, 'sscl0'), -t(list, 'sscl')], ['VAT compliance cost', null, -t(list, 'comp')], ['Savings from being VAT compliant', null, t(list, 'sav')], ['Profit before tax', t(list, 'pbt0'), t(list, 'pbt1')], ['Net profit (after corporate tax)', t(list, 'np0'), t(list, 'np1')]];
     return `<h3>${label}</h3><div class="tw"><table class="zebra"><thead><tr><th>Line</th><th>Today (budget, no VAT)</th><th>With VAT</th><th>Change</th></tr></thead><tbody>${L.map(([n, a, b]) => a == null ? `<tr><td>${n}</td><td></td><td></td><td>${rs(b)}</td></tr>` : `<tr><td>${n}</td><td>${rs(a)}</td><td>${rs(b)}</td><td>${rs(b - a)}</td></tr>`).join('')}</tbody></table></div>`; };
   return `<div class="card"><h2>Profit with VAT · ${esc(scopeName(ui.scope))}</h2><p class="note">The budget's P&L with the VAT scenario applied. Net VAT itself is collected from customers (or absorbed through the price) and passed to the Inland Revenue: its effect on profit is the lower net sales and the input VAT recovered.</p>
     ${block('VAT-paying branches', pay)}${block('All branches in view (incl. the knock-on on branches buying from VAT-registered branches)', rows)}</div>`;
@@ -5356,11 +5399,11 @@ function ovBranch() {
     <div class="card"><header><h3>Branch overheads (incl. branch manager)</h3>${ovSeg('ohRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovLine({ ms: fy, series: series3(s.ohRs ? RT.oh : RT.ohp), fmt: s.ohRs ? money : v => pct(v, 1), zero: !!s.ohRs })}
       <p class="note">${s.ohRs ? 'Rupees: did spending go up?' : '% of sales: a higher % with the same rupees means sales fell short.'} Switch to see the other.</p></div></div></section>`;
   // 6. Profitability: gross contribution, Rs 100 of sales, waterfall budget → actual net contribution
-  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v }; o.nc = L.nc / v; o.rest = Math.max(0, o.nc); o.neg = o.nc; return o; };
+  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v }; o.nc = L.nc / v; o.rest = Math.max(0, o.nc); o.neg = o.nc; return o; };
   const stackRows = [['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) }));
   const wf = A && B ? ovWaterfallData(A, B) : null;
   const prof = `<section id="ovs5"><h2 class="ovsec">Profitability</h2><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovLine({ ms: fy, series: series3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1), zero: !!s.gcRs })}</div>
-    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack(stackRows, [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, { k: 'rest', name: 'Operating profit (net contribution)', color: '#0a7a3a' }])}
+    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack(stackRows, [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, { k: 'rest', name: 'Operating profit (net contribution)', color: '#0a7a3a' }])}
       <p class="note">Sales here include sales to outlets. Regional costs, finance cost and tax come after operating profit.</p></div>
     <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: B.nc }, wf, { label: 'Actual operating profit', value: A.nc }) + `<p class="note">Sales volume = change in sales at the ${bl.toLowerCase()} gross profit margin; sales mix = the effect of selling more of higher- or lower-margin categories; raw material = the categories' cost % against ${bl.toLowerCase()} (as in the chart above). Other bars are the rupee differences. The bars add up exactly to the change.</p>` : '<p class="note">Needs actuals and a budget for the same months.</p>'}</div></section>`;
   // 7. Exceptions
@@ -5373,7 +5416,7 @@ function ovWaterfallData(A, B) {
   const RA = rev(A), RB = rev(B), GPB = RB - B.rm - B.tr, GPA = RA - A.rm - A.tr, mB = RB ? GPB / RB : 0;
   // costs of categories made only for outlets sit with the categories sold to outlets; categories without budget revenue use the overall budget margin
   let flex = 0; for (const c of cats) { const rb = revC(B, c), mc = rb ? 1 - costC(B, c) / rb : mB; flex += revC(A, c) * mc; }
-  const steps = [{ label: 'Sales volume', value: RA * mB - GPB }, { label: 'Sales mix', value: flex - RA * mB }, { label: 'Raw material', value: GPA - flex },
+  const steps = [{ label: 'Sales volume', value: RA * mB - GPB }, { label: 'Sales mix', value: flex - RA * mB }, { label: 'Raw material', value: GPA - flex }, { label: 'SSCL', value: -((A.sscl || 0) - (B.sscl || 0)) },
     { label: 'Wastage', value: -(A.wastage - B.wastage) }, { label: 'Gas, packing, branch exp.', value: -((A.gaspack + A.branchExp) - (B.gaspack + B.branchExp)) },
     { label: 'Production staff', value: -(A.prod - B.prod) }, { label: 'Sales staff', value: -(A.ss - B.ss) }, { label: 'Staff incentives', value: -((A.inc || 0) - (B.inc || 0)) }, { label: 'Branch overheads', value: -((A.oh + A.bm) - (B.oh + B.bm)) }];
   return steps.filter(x => Math.abs(x.value) >= 0.5);
@@ -5564,7 +5607,7 @@ function ovScope() {
   }
   // Expansion: start of the year → now → final budget month
   const firstA = fy.find(m => ovScopeMonth(sc, m).A), Ls = firstA ? ovScopeMonth(sc, firstA).A : null, Ln = ovScopeMonth(sc, ui.ym).A, Lf = tgtL;
-  const exLine = L => L ? { sales: L.sales, direct: L.rm + L.tr + L.wastage + L.gaspack + L.branchExp + L.prod + L.ss + (L.inc || 0), br: L.oh + L.bm, reg: L.back, nc: L.nc, op: L.nc - L.back } : null;
+  const exLine = L => L ? { sales: L.sales, direct: (L.sscl || 0) + L.rm + L.tr + L.wastage + L.gaspack + L.branchExp + L.prod + L.ss + (L.inc || 0), br: L.oh + L.bm, reg: L.back, nc: L.nc, op: L.nc - L.back } : null;
   const E = [['Start of year', firstA, exLine(Ls)], [`Now (${monthLabel(ui.ym)})`, ui.ym, exLine(Ln)], [`Final budget month (${monthLabel(lastM)})`, lastM, exLine(Lf)]];
   const growth = (a, b) => a && b && Math.abs(a) > 0 ? (b - a) / Math.abs(a) : null, exFull = !!firstA && reportedSet(sc, firstA).size === scopeUnits(sc).filter(u => openIn(u, firstA)).length;
   const newShare = m => { const X = m === lastM ? units.map(u => [u, unitL(u, m, 'bp')]) : units.map(u => [u, ovA(u, m)]); const t = sum(X.map(([, L]) => L ? L.sales : 0)), nw = sum(X.filter(([u]) => u.planned || (u.opens && fy.includes(u.opens))).map(([, L]) => L ? L.sales : 0)); return t ? nw / t : null; };
@@ -5573,11 +5616,11 @@ function ovScope() {
       <p>${[['Now', E[1][2]], ['Final budget month', E[2][2]]].filter(([, x]) => x).map(([l, x]) => { const gs = growth(E[0][2].sales, x.sales), gp = growth(E[0][2].op, x.op), gb = growth(E[0][2].br / E[0][2].sales, x.br / x.sales); return `<b>${l}</b>: sales ${gs == null ? '—' : spct(gs)} since the start of the year; profit after regional costs ${gp == null ? '—' : spct(gp)}; branch overheads per rupee of sales ${gb == null ? '—' : spct(gb)}${!exFull ? '' : gs != null && gp != null ? (Math.abs(gs) < 0.005 && Math.abs(gp) < 0.005 ? ' → no change yet' : gp >= gs ? ' → <span class="incg">profit growing faster than sales</span>' : ' → <span class="incb">profit not keeping up with sales</span>') : ''}.`; }).join('<br>')}${exFull ? '' : `<br><span class="note">The start of the year (${monthLabel(firstA)}) covers only ${reportedSet(sc, firstA).size} of ${scopeUnits(sc).filter(u => openIn(u, firstA)).length} branches, so it is not compared like for like: no verdict until all branches are in for a month.</span>`}</p>
       <p class="note">A historical and budget comparison, not a simulation. Start of the year = the first month this year with complete actuals (${monthLabel(firstA)}). Direct costs = raw material, purchases, wastage, gas & packing, branch expenses, production and sales staff and incentives. New outlets = branches opened this financial year (planned outlets).</p>` : '<p class="note">Needs a month with complete actuals this financial year.</p>'}</div></section>`;
   // Profitability
-  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v, reg: L.back / v }; o.op = (L.nc - L.back) / v; o.rest = Math.max(0, o.op); o.neg = o.op; return o; };
+  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v, reg: L.back / v }; o.op = (L.nc - L.back) / v; o.rest = Math.max(0, o.op); o.neg = o.op; return o; };
   const wf = A && B ? ovWaterfallData(A, B) : null;
   const prof = `<section id="ovr7"><h2 class="ovsec">Profitability</h2><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovLine({ ms: fy, series: trend3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1), zero: !!s.gcRs })}</div>
     <div class="card"><h3>Operating profit and cash profit</h3>${ovLine({ ms: fy, series: [{ name: 'Operating profit (actual)', vals: fy.map(m => (ovScopeMonth(sc, m).A || {}).nc ?? null), color: C_ACT }, { name: `Operating profit (${bl.toLowerCase()}, same branches)`, vals: fy.map(m => { const x = ovScopeMonth(sc, m), L = x.A ? x.Bl : x.Bf; return L ? L.nc : null; }), color: C_BUD, dash: '7 5' }, { name: 'Cash profit (actual)', vals: fy.map(m => (ovScopeMonth(sc, m).A || {}).pac ?? null), color: '#0a7a3a', dash: '2 4' }], zero: true })}</div>
-    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack([['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) })), [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, { k: 'reg', name: 'Regional costs', color: '#1d9aa6' }, { k: 'rest', name: 'Profit after regional costs', color: '#0a7a3a' }])}</div>
+    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack([['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) })), [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, { k: 'reg', name: 'Regional costs', color: '#1d9aa6' }, { k: 'rest', name: 'Profit after regional costs', color: '#0a7a3a' }])}</div>
     <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: B.nc }, wf, { label: 'Actual operating profit', value: A.nc }) + '<p class="note">Same branches and months on both sides. The bars add up exactly to the change.</p>' : '<p class="note">Needs actuals and a budget for the same months.</p>'}</div></section>`;
   // Exceptions: each branch's, plus regional costs; one line per branch and item
   const ex = []; for (const u of units) { const p = PU[u.id]; if (!p.A || !p.B) continue; ovExceptionRows(u, p.A, p.B).forEach(x => ex.push({ ...x, where: u })); }
