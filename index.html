@@ -5726,53 +5726,6 @@ function ovSheets() {
 VIEWS.overview.sheets = ovSheets;
 VIEWS.overview.pdf = true;
 'use strict';
-/* =====================================================================
-   Sample data: the figures from the old planner (Badulla + group budget files)
-   ===================================================================== */
-const SAMPLE_RAW = [{"id":"legendary","name":"Legendary Bakers","fmt":"bakery","town":"Kandy","s":[["hot_kitchen",1440000,0.4351,191750],["bakery",2475000,0.4351,229000],["buy_sell",103200,0.7,0],["tea",2400000,0.4351,142000],["short_eats",132000,0.5,0],["short_eats",450000,0.95,43750],["short_eats",1662000,0.44,0],["juice",600000,0.7,0],["biscuits",150000,0.4,0],["cakes",450000,0.4351,0]],"g":280000,"ss":461000,"oh":420000,"bo":381500,"f":180000,"ho":150000,"o":40000},{"id":"anuradhapura","name":"Anuradhapura Bakery","fmt":"bakery","town":"Anuradhapura","s":[["short_eats",558688,0.46,272000],["bakery",2568594,0.46,366425],["tea",583050,0.46,93500],["juice",811100,0.46,83200],["buy_sell",16900,0.46,0]],"g":185000,"ss":381000,"oh":476245,"bo":122500,"f":287500,"ho":250000,"o":0},{"id":"cake_republic","name":"Cake Republic","fmt":"bakery","town":"Anuradhapura","s":[["cakes",528990,0.4,103875],["cakes",2944740,0.58,159800],["cakes",1139772,0.5,75800],["juice",157368,0.5,20800]],"g":286252.2,"ss":184875,"oh":332245,"bo":122500,"f":35000,"ho":250000,"o":0},{"id":"matale_bakery","name":"Matale Bakery","fmt":"bakery","town":"Matale","s":[["rice_curry",780000,0.52,114000],["bakery",1320000,0.52,97000],["tea",900000,0.52,100000],["juice",105000,0.52,15000],["buy_sell",120000,0.52,0],["short_eats",240000,0.52,35000]],"g":173250,"ss":280000,"oh":170000,"bo":82000,"f":15000,"ho":175000,"o":0},{"id":"cafe1886","name":"Café 1886","fmt":"restaurant","town":"Kandy","s":[["hot_kitchen",3959606,0.5,616000],["delivery",300000,0.5,0],["juice",296785,0.5,72000],["buy_sell",278267,0.5,0],["buy_sell",67400,0.85,0],["transfer",987072,1,0]],"g":294456.4,"ss":132000,"oh":379000,"bo":141312.7,"f":454500,"ho":250000,"o":0},{"id":"gimanhala","name":"Gimanhala","fmt":"restaurant","town":"Kandy","s":[["rice_curry",2161500,0.58,201000],["roti_hoppers",345000,0.46,107500],["short_eats",198000,0.46,0],["roti_hoppers",363000,0.46,0],["tea",450000,0.46,72000],["juice",202500,0.46,8300],["buy_sell",112200,0.7,0]],"g":175000,"ss":157700,"oh":358000,"bo":72000,"f":20000,"ho":175000,"o":0},{"id":"garden_cafe","name":"Garden Café Matale","fmt":"restaurant","town":"Matale","s":[["hot_kitchen",2033460,0.6,228975],["juice",267775,0.6,16400],["buy_sell",100815,0.6,0]],"g":120102.5,"ss":52000,"oh":155000,"bo":76375,"f":70000,"ho":175000,"o":0},{"id":"garden_club","name":"Garden Club Kandy","fmt":"restaurant","town":"Kandy","s":[["hot_kitchen",925836,0.5,130000],["buy_sell",155712,0.7,0],["rice_curry",135576,0.7,90000],["buy_sell",471504,0.7,0]],"g":84431.4,"ss":130000,"oh":250000,"bo":92000,"f":62500,"ho":0,"o":45000}];
-const SAMPLE_SEC = { bakery: ['bakery', 'bakery'], short_eats: ['short', 'short'], hot_kitchen: ['hotkitchen', 'hot'], rice_curry: ['rice', 'rice'], roti_hoppers: ['roti', 'roti'], tea: ['tea', 'tea'], juice: ['juice', 'juice'], cakes: ['cakes', 'cakes'], biscuits: ['biscuits', 'biscuits'], buy_sell: ['buysell', ''], delivery: ['delivery', ''], transfer: ['transfer', ''] };
-async function sampleData(pinHash) {
-  const cfg = defaultConfig(pinHash || await sha256(PIN_SALT + DEFAULT_PIN)), data = { config: cfg };
-  const R = (id, name, kind) => { cfg.regions.push({ id, name, kind }); return id; };
-  const badulla = R('r_badulla', 'Badulla', 'bakery'), kandy = R('r_kandy', 'Kandy', 'bakery'), matale = R('r_matale', 'Matale', 'bakery'), anu = R('r_anuradhapura', 'Anuradhapura', 'bakery'), rest = R('r_rest', 'Group Restaurants', 'restaurants');
-  const addUnit = (id, name, regionId, type, base) => { cfg.units.push({ id, name, regionId, type, cats: Object.keys(base.sales) }); data['base:' + id] = base; };
-  // Badulla (old planner's own figures, 30 days a month)
-  const bd = (daily, rm) => { const b = { sales: {}, rm: {}, prod: {} }; for (const [k, v] of Object.entries(daily)) { b.sales[k] = v * 30; b.rm[k] = Math.round(v * 30 * (rm[k] || 0.5)); } return b; };
-  const rmB = { short: 0.46, roti: 0.4551, bakery: 0.52, cakes: 0.52, bread: 0.52, tea: 0.52, juice: 0.4551 };
-  const main = bd({ short: 18000, roti: 32000, bakery: 55000, cakes: 15000, bread: 12000, tea: 25000, juice: 15000 }, rmB);
-  Object.assign(main, { wastage: 120000, gaspack: 280000, branchExp: 60000, ss: 325000, oh: 340000, bm: 75000, prod: { short: { heads: 2, salary: 35750 }, roti: { heads: 3, salary: 40667 }, bakery: { heads: 8, salary: 44000 }, tea: { heads: 2, salary: 28500 }, juice: { heads: 1, salary: 25000 } } });
-  addUnit('u_bd_main', 'Main branch', badulla, 'main', main);
-  const wel = bd({ short: 8000, bakery: 22000, cakes: 2000, bread: 8000 }, rmB); Object.assign(wel, { wastage: 30000, gaspack: 0, branchExp: 10000, ss: 77500, oh: 10000, bm: 0 }); addUnit('u_bd_wel', 'Welekade', badulla, 'outlet', wel);
-  const con = bd({ short: 8000, bakery: 16000, cakes: 2000, bread: 5000, juice: 2000 }, rmB); Object.assign(con, { wastage: 25000, gaspack: 0, branchExp: 15000, ss: 57500, oh: 95000, bm: 30000 }); addUnit('u_bd_con', 'Container Box', badulla, 'outlet', con);
-  data['baseR:' + badulla] = sampleHeads({ bo: 181500, comp: 103250, ho: 250000 });
-  // Other branches (group budget files)
-  const where = { legendary: [kandy, 'main'], matale_bakery: [matale, 'main'], anuradhapura: [anu, 'main'], cake_republic: [anu, 'main'], cafe1886: [rest, 'restaurant'], gimanhala: [rest, 'restaurant'], garden_cafe: [rest, 'restaurant'], garden_club: [rest, 'restaurant'] };
-  const regTot = {};
-  for (const b of SAMPLE_RAW) {
-    const [rid, type] = where[b.id] || []; if (!rid) continue;
-    const base = { sales: {}, rm: {}, prod: {} };
-    if (type === 'restaurant') {
-      const RMAP = { hot_kitchen: 'r_mains', rice_curry: 'r_rice', roti_hoppers: 'r_roti', short_eats: 'r_short', tea: 'r_bev', juice: 'r_bev', delivery: 'r_delivery', buy_sell: 'r_resale', transfer: 'r_resale' };
-      let rm = 0, staffTot = 0;
-      for (const [sec, sales, cogs, staff] of b.s) { const cat = RMAP[sec] || 'r_resale'; base.sales[cat] = (base.sales[cat] || 0) + sales; rm += sales * cogs; staffTot += staff; }
-      base.rm = { _all: Math.round(rm) }; const h = Math.max(1, Math.round(staffTot / 45000)); base.prod = { kitchen: { heads: h, salary: Math.round(staffTot / h) } };
-    } else
-    for (const [sec, sales, cogs, staff] of b.s) {
-      const [cat, section] = SAMPLE_SEC[sec] || ['buysell', ''];
-      base.sales[cat] = (base.sales[cat] || 0) + sales; base.rm[cat] = Math.round((base.rm[cat] || 0) + sales * cogs);
-      if (staff && section) { const p = base.prod[section] = base.prod[section] || { cost: 0 }; p.cost += staff; }
-    }
-    if (type !== 'restaurant') for (const [s, p] of Object.entries(base.prod)) { const h = Math.max(1, Math.round(p.cost / 45000)); base.prod[s] = { heads: h, salary: Math.round(p.cost / h) }; }
-    const S = Object.values(base.sales).reduce((a, x) => a + x, 0);
-    Object.assign(base, { wastage: Math.round(S * 0.025), gaspack: Math.round(b.g), branchExp: Math.round(b.o || S * 0.015), ss: b.ss, oh: Math.round(b.oh * (type === 'restaurant' ? 0.75 : 0.85)), bm: Math.round(b.oh * 0.15) });
-    if (type === 'restaurant') { base.chef = Math.round(b.oh * 0.25 - b.oh * 0.15 + 60000); const h = sampleHeads({ bo: b.bo, comp: b.f, ho: b.ho }); base.rc = h.rc; base.oreg = h.oreg; data['baseR:' + rid] = { heads: h.heads }; }
-    else { const t = regTot[rid] = regTot[rid] || { bo: 0, comp: 0, ho: 0, rmSal: 150000 }; t.bo += b.bo; t.comp += b.f; t.ho += b.ho; }
-    addUnit('u_' + b.id, b.name, rid, type, base);
-  }
-  for (const [rid, t] of Object.entries(regTot)) data['baseR:' + rid] = sampleHeads(t);
-  return data;
-}
-function sampleHeads(t) { const heads = [{ id: 'h1', n: 'Back office staff' }, { id: 'h2', n: 'Compliance' }, { id: 'h3', n: 'Head office' }], rc = { h1: Math.round(num(t.bo)), h2: Math.round(num(t.comp)), h3: Math.round(num(t.ho)) }; return { heads, rc, oreg: rc.h1 + rc.h2 + rc.h3 }; }
 'use strict';
 /* =====================================================================
    Salgado Budget Planner · events, actions and start-up
@@ -5984,7 +5937,6 @@ document.addEventListener('click', async e => {
       if (!await askConfirm(`Put "${describeKey(x.key)}" back to how it was before ${x.changed_by || 'this change'} changed it on ${fmtWhen(x.changed_at)}? Everything changed in it since then is replaced. The restore is itself kept in the history.`)) return;
       const old = x.old_value !== undefined ? x.old_value : (await (await Store.api(`/rest/v1/kv_history?select=old_value&id=eq.${x.id}`)).json())[0].old_value;
       if (old == null) await Store.del(x.key); else await Store.set(x.key, old); toast('Restored.'); ui.hist.loaded = false; return go(); }
-    case 'sample': if (!await needUnlock('Loading sample data replaces the current set-up.')) return; if (!await askConfirm('Replace everything with the sample data?')) return; { const sd = await sampleData(CFG().pinHash); sd.config.opsHash = CFG().opsHash; await Store.replaceAll(sd); await Store.del('migr:v9'); await migrateV9(); await migrateV10(); await Store.del('bak:v8'); await saveCfg(c => { c.disc = Object.fromEntries(c.regions.filter(r => r.kind !== 'restaurants').map(r => [r.id, Object.fromEntries(catsOfKind('bakery').map(k => [k.id, 30]))])); }); } toast('Sample data loaded.'); ui.scope = { kind: 'group' }; return go();
     case 'clear-all': if (!await needUnlock('Clearing all data needs the admin password.')) return; if (!await askConfirm('Delete ALL data: structure, base figures, plans, budgets and actuals? Download a backup first.')) return; { const nc = defaultConfig(CFG().pinHash); nc.opsHash = CFG().opsHash; await Store.replaceAll({ config: nc }); } ui.scope = { kind: 'group' }; toast('All data cleared.'); return go();
   }
 });
