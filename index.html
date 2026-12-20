@@ -369,6 +369,29 @@ function merge3(base, mine, theirs) {
     return [...mine.map(i => i.id), ...theirs.map(i => i.id).filter(i => !M[i])].map(i => merge3(B[i], M[i], T[i])).filter(Boolean); }
   return mine;
 }
+// The database gives a key for the right password (or a manager's PIN); every request carries it and nothing can be read without it.
+const Leg = {
+  key: '', up: '', info: {},
+  on() { return Store.mode === 'remote'; },
+  now() { return this.up && ui.role && Date.now() < ui.unlockUntil ? this.up : this.key; },
+  keep(k) { this.key = k || ''; try { if (k) sessionStorage.setItem('lgp-key', k); else sessionStorage.removeItem('lgp-key'); } catch (e) { /* ignore */ } },
+  async rpc(fn, args) { const r = await Store.api('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args || {}) }); const t = await r.text(); return t ? JSON.parse(t) : null; },
+  // For buttons: says so when there is no connection instead of doing nothing
+  async ask(fn, args) { try { return await this.rpc(fn, args); } catch (e) { return { ok: false, why: 'net' }; } },
+  async state() { this.info = await this.rpc('leg_state') || {}; return this.info; },
+  // Which role a typed password opens: 'director', 'ops', '' (wrong) or 'wait' (too many wrong tries)
+  async login(pw, unlock) {
+    if (!this.on()) { const h = await sha256(PIN_SALT + pw), c = CFG() || {}; return h === c.pinHash ? 'director' : c.opsHash && h === c.opsHash ? 'ops' : ''; }
+    const r = await this.rpc('leg_login', { p_pw: pw, p_unlock: !!unlock }); if (!r || !r.ok) return r && r.wait ? 'wait' : '';
+    if (unlock) this.pending = r.key; else this.keep(r.key); return r.role;
+  },
+  async logout() { const had = this.key; if (this.on() && had) { try { await this.rpc('leg_logout'); } catch (e) { /* it runs out by itself */ } } this.up = ''; this.keep(''); this.info = {}; },
+  // The key ran out or the password was changed: ask again; unsaved changes wait on this computer.
+  async ended() { let s; try { s = await this.state(); } catch (e) { return false; } if (s.role) return false; this.up = ''; this.keep(''); ui.unlockUntil = 0; ui.role = null; Store.data = {}; Store.bump(); ui.ended = true; gateSet(null); render(); return true; },
+};
+const hasRec = () => Leg.on() ? !!Leg.info.rec : !!(CFG() || {}).recHash;
+const LEG_WHY = { net: 'No connection: try again.', wait: 'Too many wrong tries. Wait 15 minutes and try again.', old: 'The current admin password is wrong.', same: 'The admin and training passwords must be different.', short: 'Use at least 6 characters.', role: 'Unlock with the admin password first.' };
+const LEG_WAIT = 'Too many wrong tries. Wait 15 minutes and try again.';
 const Store = {
   mode: 'local', data: {}, rev: 0, mine: {}, inflight: {}, session: null, lastSync: null, pending: 0, error: '', onChange: null,
   remoteConfigured() { return !!(SUPABASE_URL && SUPABASE_KEY); },
@@ -392,6 +415,7 @@ const Store = {
   queue(k, v) { this.outbox.delete(k); this.outbox.set(k, v); this.saveOutbox(); this.onChange && this.onChange('sync'); },
   unsaved() { return this.outbox.size; },
   async flush() {
+    if (this.mode === 'remote' && !Leg.key) return false; // waits on this computer until the password is entered
     if (this.flushing) { await this.flushing; if (!this.outbox.size) return true; }
     this.flushing = (async () => {
       let ok = true;
@@ -413,7 +437,7 @@ const Store = {
   applyOutbox() { this.loadOutbox(); if (!this.outbox.size) return; for (const [k, v] of this.outbox) { if (v === null) delete this.data[k]; else this.data[k] = v; } this.bump(); this.flush(); },
   loadLocal() { try { this.data = JSON.parse(localStorage.getItem('lgp-db') || '{}') || {}; } catch (e) { this.data = {}; } this.bump(); },
   // ---- Supabase ----
-  hdr(extra = {}) { return { apikey: SUPABASE_KEY, ...(this.session && this.session.access_token ? { Authorization: 'Bearer ' + this.session.access_token } : {}), 'Content-Type': 'application/json', ...extra }; },
+  hdr(extra = {}) { return { apikey: SUPABASE_KEY, ...(this.session && this.session.access_token ? { Authorization: 'Bearer ' + this.session.access_token } : {}), 'Content-Type': 'application/json', ...(Leg.now() ? { 'x-leg-key': Leg.now() } : {}), ...extra }; },
   saveSession(s) { this.session = s; try { if (s) localStorage.setItem('lgp-session', JSON.stringify(s)); else localStorage.removeItem('lgp-session'); } catch (e) { /* ignore */ } },
   restoreSession() { try { const s = JSON.parse(localStorage.getItem('lgp-session') || 'null'); if (s && s.refresh_token) this.session = s; } catch (e) { /* ignore */ } return !!this.session; },
   async auth(body, grant) {
@@ -470,6 +494,7 @@ const Store = {
       return true;
     } catch (e) {
       if (/^40[13] |42501|Not allowed/.test(e.message)) {
+        if (await Leg.ended()) { this.error = 'Not saved yet: enter the password again.'; return false; }
         if (rows.length === 1) { toast('Not allowed for your role: the change was not saved and has been undone.'); this.reload(rows.map(r => r.key)); } // a batch is retried one by one, so only the refused change is undone
         return 'refused';
       }
@@ -488,10 +513,11 @@ const Store = {
     } catch (e) { /* the next refresh brings it back */ }
   },
   async poll() {
-    if (this.mode !== 'remote' || !this.session) return;
+    if (this.mode !== 'remote' || !this.session || !Leg.key) return;
+    if (ui.gate === 'mgr') { try { const d = await Leg.rpc('leg_mgr_data'); if (d) { this.data = d; this.bump(); this.onChange && this.onChange('remote'); } else await Leg.ended(); } catch (e) { /* next time */ } return; }
     try {
       const r = await this.api(`/rest/v1/kv?select=key,value,updated_at&updated_at=gt.${encodeURIComponent(this.lastSync)}&order=updated_at`);
-      const rows = await r.json(); if (!rows.length) return;
+      const rows = await r.json(); if (!rows.length) { if (Date.now() - (this.seen || 0) > 300000) { this.seen = Date.now(); await Leg.ended(); } return; }
       // Skip a row for a key we are still saving, or an older copy of something we saved since (it would undo our change on screen).
       rows.forEach(x => { if (x.updated_at > this.lastSync) this.lastSync = x.updated_at; if (this.inflight[x.key] || this.outbox.has(x.key) || (this.mine[x.key] && x.updated_at <= this.mine[x.key])) return; if (x.key === 'config' && x.value) this.cfgBase = clone(x.value); if (x.value === null) delete this.data[x.key]; else this.data[x.key] = x.value; });
       this.bump(); this.onChange && this.onChange('remote');
@@ -1530,10 +1556,12 @@ function askPin(reason, level = 'director') {
     const inp = back.querySelector('#pin-in'); inp.focus();
     const done = ok => { back.remove(); resolve(ok); };
     const tryIt = async () => {
-      const h = await sha256(PIN_SALT + inp.value), c = CFG();
-      if (h === c.pinHash) { ui.role = 'director'; ui.unlockUntil = Date.now() + 15 * 60 * 1000; done(true); render(); toast('Admin: unlocked for 15 minutes.'); }
-      else if (level === 'ops' && c.opsHash && h === c.opsHash) { ui.role = 'ops'; ui.unlockUntil = Date.now() + 15 * 60 * 1000; done(true); render(); toast('Unlocked for 15 minutes.'); }
-      else { back.querySelector('#pin-err').textContent = level === 'director' && c.opsHash && h === c.opsHash ? 'This needs the admin password.' : 'Wrong password.'; inp.select(); }
+      const er = back.querySelector('#pin-err'); let got; try { got = await Leg.login(inp.value, true); } catch (e) { er.textContent = 'No connection: try again.'; return; }
+      if (got === 'wait') { er.textContent = LEG_WAIT; return; }
+      if (got === 'director' || (level === 'ops' && got === 'ops')) Leg.up = Leg.pending || '';
+      if (got === 'director') { ui.role = 'director'; ui.unlockUntil = Date.now() + 15 * 60 * 1000; done(true); render(); toast('Admin: unlocked for 15 minutes.'); }
+      else if (level === 'ops' && got === 'ops') { ui.role = 'ops'; ui.unlockUntil = Date.now() + 15 * 60 * 1000; done(true); render(); toast('Unlocked for 15 minutes.'); }
+      else { er.textContent = got === 'ops' ? 'This needs the admin password.' : 'Wrong password.'; inp.select(); }
     };
     back.querySelector('#pin-ok').onclick = tryIt; back.querySelector('#pin-cancel').onclick = () => done(false);
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); tryIt(); } if (e.key === 'Escape') done(false); };
@@ -2112,6 +2140,7 @@ const owners = () => ((Store.get('owners') || {}).list || []).slice().sort((a, b
 const BPK = { bm: 'Branch manager', rm: 'Regional manager' };
 const bpAll = () => (Store.get('bpeople') || {}).byName || {};
 const bpOf = name => bpAll()[name] || null;
+const hasPin = name => Leg.on() ? (Leg.info.pins || []).includes(name) : !!(bpOf(name) || {}).pinHash;
 const mgrItems = name => allTasks().flatMap(t => itemsOf(t).filter(i => !i.legacy && (i.owner || '') === name).map(i => ({ ev: t, ...i })));
 // Every open task in scope, flattened (for overdue lists and the owner view).
 const openItems = (all = false) => allTasks().filter(t => all || inScope(t.unit)).flatMap(t => itemsOf(t).filter(i => !i.done).map(i => ({ ev: t, ...i })));
@@ -2171,12 +2200,12 @@ function eventEditor(t, its) {
 const legWaLink = (num, rows, who) => `https://wa.me/${String(num).replace(/[^\d]/g, '').replace(/^0/, '94')}?text=${encodeURIComponent(`*LEGENDARY – කළ යුතු වැඩ (Tasks)*\n${who}\n${fmtDate(todayStr())}\n\n${rows.map(i => `• ${i.si || i.text}\n   අවසන් දිනය (Deadline): ${fmtDate(i.due)}${i.due && i.due < todayStr() ? ' — ප්‍රමාදයි (overdue)' : ''}`).join('\n')}\n\nකරුණාකර නියමිත දිනට පෙර සම්පූර්ණ කර මෙහෙයුම් ප්‍රධානියාට දන්වන්න.\n(Please complete these and inform the Operations Head.)`)}`;
 function bpCard() {
   const all = bpAll(), names = owners(), c = CFG(), dis = isUnlocked() ? '' : 'disabled';
-  return `<div class="card"><h2>Branch people</h2><p class="note">Owners who are branch managers or regional managers. Give them a WhatsApp number to send their tasks, and a PIN so they can open their own page from the start screen ("Branch or regional manager"): their tasks with a tick when done, and the Sinhala budget and budget-vs-actual you publish (Budgets › Publish to managers). Training copy: the PIN only keeps casual visitors out. Changing this needs the admin password.</p>
+  return `<div class="card"><h2>Branch people</h2><p class="note">Owners who are branch managers or regional managers. Give them a WhatsApp number to send their tasks, and a PIN so they can open their own page from the start screen ("Branch or regional manager"): their tasks with a tick when done, and the Sinhala budget and budget-vs-actual you publish (Budgets › Publish to managers). The database checks the PIN and sends a manager only their own page and tasks. Changing this needs the admin password.</p>
     ${names.length ? `<div class="tw"><table class="zebra"><thead><tr><th class="l">Owner</th><th class="l">Role</th><th class="l">Branch or region</th><th class="l">WhatsApp</th><th class="l">PIN</th><th>Open tasks</th></tr></thead><tbody>
     ${names.map((n, i) => { const x = all[n] || {}; return `<tr><td class="l">${esc(n)}</td><td class="l"><select id="bp-k-${i}" data-ch="bp-f" data-name="${esc(n)}" data-f="kind" ${dis}><option value="">— not a manager —</option>${Object.entries(BPK).map(([k, l]) => `<option value="${k}"${x.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
       <td class="l">${x.kind ? `<select id="bp-w-${i}" data-ch="bp-f" data-name="${esc(n)}" data-f="where" ${dis}><option value="">— choose —</option>${x.kind === 'bm' ? c.units.map(u => `<option value="${u.id}"${x.unit_id === u.id ? ' selected' : ''}>${esc(u.name)}</option>`).join('') : c.regions.map(r => `<option value="${r.id}"${x.region_id === r.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}</td>
       <td class="l">${x.kind ? `<input class="txt" style="width:130px" id="bp-wa-${i}" data-ch="bp-f" data-name="${esc(n)}" data-f="wa" value="${esc(x.wa || '')}" placeholder="0771234567" ${dis}>` : ''}</td>
-      <td class="l">${x.kind ? `${x.pinHash ? '✓ set' : '<span class="note">none</span>'} <button class="btn sm" data-act="bp-pin" data-name="${esc(n)}" ${dis}>${x.pinHash ? 'Change' : 'Set'} PIN</button>` : ''}</td>
+      <td class="l">${x.kind ? `${hasPin(n) ? '✓ set' : '<span class="note">none</span>'} <button class="btn sm" data-act="bp-pin" data-name="${esc(n)}" ${dis}>${hasPin(n) ? 'Change' : 'Set'} PIN</button>` : ''}</td>
       <td>${openItems(true).filter(it => (it.owner || '') === n).length}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">No owners yet: add one from the owner box of any task.</p>'}</div>`;
 }
 function ownerCard() {
@@ -3211,8 +3240,8 @@ const SETUP_VIEWS = {
       ${online() ? '' : `      <div class="card"><h2>Admin password</h2><p class="note">For you only: approving or replacing budgets, approving incentives, Set-up, base figures and incentive settings.</p><div class="form" style="max-width:700px"><label class="fld"><span>Current admin password</span><input class="txt" type="password" id="pin-old" autocomplete="off"></label><label class="fld"><span>New admin password</span><input class="txt" type="password" id="pin-new" autocomplete="off"></label><label class="fld"><span>New admin password again</span><input class="txt" type="password" id="pin-new2" autocomplete="off"></label></div>
         <div class="btns" style="margin-top:8px"><button class="btn primary" data-act="pin-change">Change admin password</button></div></div>
       <div class="card"><h2>Recovery code</h2><p class="note">For a forgotten password: "Forgot password?" on the lock screen asks for this code and lets you set new admin and training passwords. Create it once, write it down and keep it safe. A new code replaces the old one.</p>
-        ${CFG().recHash ? '<p class="note">A recovery code exists.</p>' : '<p class="note neg">No recovery code yet.</p>'}${ui.recCode ? `<div class="callout"><b style="font-size:18px;letter-spacing:2px">${esc(ui.recCode)}</b><br><span class="note">Write this down now: it is shown only once.</span></div>` : ''}
-        <div class="btns"><button class="btn" data-act="rec-new" ${dis()}>${CFG().recHash ? 'Create a new recovery code' : 'Create a recovery code'}</button></div></div>
+        ${hasRec() ? '<p class="note">A recovery code exists.</p>' : '<p class="note neg">No recovery code yet.</p>'}${ui.recCode ? `<div class="callout"><b style="font-size:18px;letter-spacing:2px">${esc(ui.recCode)}</b><br><span class="note">Write this down now: it is shown only once.</span></div>` : ''}
+        <div class="btns"><button class="btn" data-act="rec-new" ${dis()}>${hasRec() ? 'Create a new recovery code' : 'Create a recovery code'}</button></div></div>
       <div class="card"><h2>Training password</h2><p class="note">The password trainees use to open the planner: planning, actuals, assessments and the incentive screens. Only the admin can change it.</p>
         <div class="form" style="max-width:520px"><label class="fld"><span>New password</span><input class="txt" type="password" id="ops-new" autocomplete="off" ${dis()}></label><label class="fld"><span>New password again</span><input class="txt" type="password" id="ops-new2" autocomplete="off" ${dis()}></label></div>
         <div class="btns" style="margin-top:8px"><button class="btn primary" data-act="ops-change" ${dis()}>Change training password</button></div></div>`}
@@ -5852,8 +5881,8 @@ document.addEventListener('click', async e => {
     case 'scope': ui.scope = d.kind === 'group' ? (d.id ? { kind: 'group', id: d.id } : { kind: 'group' }) : { kind: d.kind, id: d.id }; ui.menu = false; ui.setup = null; return go();
     case 'tab': ui.tab = d.id; return go();
     case 'unlock': if (online()) return noRight('unlock (your sign-in decides what you can do)'); await askPin('Enter the admin password (approvals, Set-up and incentive settings).', 'director'); return go();
-    case 'lock': ui.unlockUntil = 0; ui.role = null; if (ui.gate === 'director') gateSet('ops'); return go();
-    case 'gate-out': ui.unlockUntil = 0; ui.role = null; gateSet(null); ui.setup = null; return go();
+    case 'lock': ui.unlockUntil = 0; ui.role = null; Leg.up = ''; if (ui.gate === 'director') { if (Leg.on()) { try { await Leg.rpc('leg_lower'); } catch (e) { return toast('No connection: not locked yet. Try again.'); } } gateSet('ops'); } return go();
+    case 'gate-out': if (Leg.on()) { if (Store.unsaved() && !await askConfirm(`${Store.unsaved()} change(s) are not saved yet. Leave anyway? They stay on this computer and are sent the next time the password is entered here.`)) return; await Leg.logout(); Store.data = {}; Store.bump(); } ui.unlockUntil = 0; ui.role = null; gateSet(null); ui.setup = null; return go();
     case 'signout': if (Store.unsaved() && !await askConfirm(`${Store.unsaved()} change(s) are not saved yet. Sign out anyway? They stay on this computer and are sent the next time you sign in here.`)) return; Store.saveSession(null); Store.data = {}; Store.bump(); ui.showPay = false; return go();
     case 'planym': ui.planToday = d.v === 'today'; if (d.v !== 'today') { ui.ym = d.v; ui.per.var = null; ui.per.wi = null; } return go();
     case 'menu-region': ui.menuRegion = ui.menuRegion === d.id ? null : d.id; return go();
@@ -5865,12 +5894,13 @@ document.addEventListener('click', async e => {
     case 'acttype': ui.actType = d.v; ui.actPeriod = null; return go();
     case 'dectab': ui.decTab = d.v; return go();
     case 'bp-pin': { if (!isUnlocked()) return toast('Setting a PIN needs the admin password.'); const pin = await askText(`PIN for ${d.name} (4 to 8 digits)`, ''); if (pin == null) return; if (!/^\d{4,8}$/.test(pin.trim())) return toast('Use 4 to 8 digits.');
+      if (Leg.on()) { if (await Leg.ask('leg_set_pin', { p_name: d.name, p_pin: pin.trim() }) !== true) return toast('The PIN was not saved: unlock with the admin password and try again.'); await Leg.state(); toast('PIN saved. Tell ' + d.name + ' the PIN.'); return render(); }
       const h = await sha256(PIN_SALT + 'mgr:' + d.name + ':' + pin.trim()); await updRec('bpeople', r => { r.byName = r.byName || {}; (r.byName[d.name] = r.byName[d.name] || {}).pinHash = h; }); toast('PIN saved. Tell ' + d.name + ' the PIN.'); return render(); }
     case 'it-unrep': { const r0 = Store.get(d.key) || {}, it = (r0.items || [])[+d.n]; if (!it) return; const why = await askText('What is still missing? (the manager sees this)', ''); if (why == null) return;
       await saveEvent(d.key, r => { const x = r.items[+d.n]; x.back = { at: todayStr(), note: why.trim() }; delete x.reported; }); toast('Sent back.'); return render(); }
-    case 'mgr-out': ui.mgr = null; gateSet(null); try { sessionStorage.removeItem('lgp-mgr'); } catch (e2) { /* ignore */ } return render();
+    case 'mgr-out': if (Leg.on()) { await Leg.logout(); Store.data = {}; Store.bump(); } ui.mgr = null; gateSet(null); try { sessionStorage.removeItem('lgp-mgr'); } catch (e2) { /* ignore */ } return render();
     case 'mgr-tab': ui.mgrTab = d.v; return render();
-    case 'mgr-undo': { const it = mgrItems(ui.mgr).find(i => i.ev.key === d.key && i.id === d.id); if (!it) return; await saveEvent(d.key, r => { const x = r.items.find(z => z.id === d.id); if (x) delete x.reported; }); return render(); }
+    case 'mgr-undo': { const it = mgrItems(ui.mgr).find(i => i.ev.key === d.key && i.id === d.id); if (!it) return; if (Leg.on()) return mgrTick(d, false, ''); await saveEvent(d.key, r => { const x = r.items.find(z => z.id === d.id); if (x) delete x.reported; }); return render(); }
     case 'wi-reset': ui[d.w] = {}; return go();
     case 'step': return stepAction(d, +d.d);
     case 'preset': { const u = unitById(d.uid); await updPlan(u, PYM(), p => { if (p[d.f]) delete p[d.f][d.k]; }); const key = `dec:chg:${u.id}:${PYM()}:${d.f === 'sales' ? 'sales' : 'rm'}.${d.k}`; const dc = Store.get(key); if (dc && dc.status !== 'tasked') await Store.del(key); return go(); }
@@ -5889,9 +5919,9 @@ document.addEventListener('click', async e => {
       const no = Object.fromEntries(NO_KEYS.filter(k => n[k] !== undefined).map(k => [k, JSON.parse(JSON.stringify(n[k]))]));
       await Store.set('tpl:' + (ex ? ex.id : newId()), { name, no, at: new Date().toISOString() }); toast(`Template "${name}" saved.`); return go(); }
     case 'tpl-del': { const t = Store.get('tpl:' + d.id); if (!t || !await askConfirm(`Delete the template "${t.name}"?`)) return; await Store.del('tpl:' + d.id); return go(); }
-    case 'rec-new': { if (!await needUnlock('Creating a recovery code needs the admin password.')) return; if (CFG().recHash && !await askConfirm('Replace the existing recovery code? The old one stops working.')) return;
+    case 'rec-new': { if (!await needUnlock('Creating a recovery code needs the admin password.')) return; if (hasRec() && !await askConfirm('Replace the existing recovery code? The old one stops working.')) return;
       const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rnd = crypto.getRandomValues(new Uint8Array(16)), code = [...rnd].map(b => A[b % A.length]).join('');
-      const h = await sha256(PIN_SALT + 'rec:' + code); await saveCfg(x => { x.recHash = h; }); ui.recCode = code.match(/.{4}/g).join('-'); return go(); }
+      if (Leg.on()) { if (await Leg.ask('leg_set_rec', { p_code: code }) !== true) return toast('Not saved: unlock with the admin password and try again.'); await Leg.state(); } else { const h = await sha256(PIN_SALT + 'rec:' + code); await saveCfg(x => { x.recHash = h; }); } ui.recCode = code.match(/.{4}/g).join('-'); return go(); }
     case 'no-cancel': ui.no = null; return go();
     case 'subview': ui[d.k] = d.v; return go();
     case 'go-pcmp': ui.tab = 'pcmp'; ui.pcView = 'prices'; return go();
@@ -5959,6 +5989,7 @@ document.addEventListener('click', async e => {
     case 'mgr-publish': return mgrPublish();
     case 'mgr-tick': { const it = mgrItems(ui.mgr).find(i => i.ev.key === d.key && i.id === d.id); if (!it || it.done || it.reported) return;
       const note = await askText('කළ දේ ගැන කෙටි සටහනක් (විකල්ප) · A short note on what was done (optional)', ''); if (note == null) return render();
+      if (Leg.on()) return mgrTick(d, true, note.trim());
       await saveEvent(d.key, r => { const x = r.items.find(z => z.id === d.id); if (x) { x.reported = { at: todayStr(), note: note.trim(), by: ui.mgr }; delete x.back; } }); toast('දැනුම් දුන්නා · Reported done. The operations head will confirm.'); return render(); }
     // Actuals
     case 'flush': { const ok = await Store.flush(); toast(ok ? 'All changes saved.' : `Still not saved. ${/Failed to fetch|NetworkError|Load failed/i.test(Store.error) || !Store.error ? 'No connection to the database' : 'Supabase answered: ' + Store.error.replace(/^Not saved: /, '').slice(0, 300)}. They are kept on this computer and will be sent again.`, 15000); return go(); }
@@ -5994,7 +6025,8 @@ document.addEventListener('click', async e => {
     case 'secs-cancel': ui.secEdit = null; return go();
     case 'ops-change': {
       if (!isUnlocked()) return toast('Unlock with the admin password first.');
-      const n1 = $('#ops-new').value, n2 = $('#ops-new2').value; if (n1.length < 6 || n1 !== n2) return toast('The new password must be at least 6 characters and match.'); if (await sha256(PIN_SALT + n1) === CFG().pinHash) return toast('Use a different password from the admin password.');
+      const n1 = $('#ops-new').value, n2 = $('#ops-new2').value; if (n1.length < 6 || n1 !== n2) return toast('The new password must be at least 6 characters and match.');
+      if (Leg.on()) { const x = await Leg.ask('leg_set_pw', { p_which: 'ops', p_new: n1, p_admin: '' }); toast(x && x.ok ? 'Training password changed. Trainees need the new one now.' : 'Not changed. ' + (LEG_WHY[x && x.why] || '')); return go(); } if (await sha256(PIN_SALT + n1) === CFG().pinHash) return toast('Use a different password from the admin password.');
       const h = await sha256(PIN_SALT + n1); await saveCfg(c => { c.opsHash = h; }); toast('Training password changed.'); return go();
     }
     case 'base-sec-add': { if (!isBaseEd()) return toast(online() ? 'Base figures: operations head and super admin only.' : 'Unlock with the admin password first.'); const s = ($('#bsec-' + d.uid) || {}).value; if (!s) return; await updRec('base:' + d.uid, b => { b.prod = b.prod || {}; b.prod[s] = { heads: 1, salary: 50000 }; }); return go(); }
@@ -6002,6 +6034,7 @@ document.addEventListener('click', async e => {
     case 'psec-add': { if (!isUnlocked()) return toast('Unlock with the admin password first.'); const uid = ($('#psec-' + d.sec) || {}).value; if (!uid) return; await updRec('base:' + uid, b => { b.prod = b.prod || {}; b.prod[d.sec] = { heads: 1, salary: 50000 }; }); toast(`${secById(d.sec).name} added at ${unitById(uid).name}: enter its people and pay.`); return go(); }
     case 'pin-change': {
       const o = $('#pin-old').value, n1 = $('#pin-new').value, n2 = $('#pin-new2').value;
+      if (Leg.on()) { if (n1.length < 6 || n1 !== n2) return toast('The new admin password must be at least 6 characters and match.'); const x = await Leg.ask('leg_set_pw', { p_which: 'admin', p_new: n1, p_admin: o }); toast(x && x.ok ? 'Admin password changed.' : 'Not changed. ' + (LEG_WHY[x && x.why] || '')); return go(); }
       if (await sha256(PIN_SALT + o) !== CFG().pinHash) return toast('The current admin password is wrong.');
       if (n1.length < 6 || n1 !== n2) return toast('The new admin password must be at least 6 characters and match.'); if (await sha256(PIN_SALT + n1) === CFG().opsHash) return toast('Use a different password from the training password.');
       const h = await sha256(PIN_SALT + n1); await saveCfg(c => { c.pinHash = h; }); toast('Admin password changed.'); return go();
@@ -6047,6 +6080,11 @@ async function undoDecTask(key) {
   await updRec(key, r => { r.status = 'open'; delete r.task; }); toast('Event removed.'); render();
 }
 // Change an event's tasks; the event is done when every task is done.
+async function mgrTick(d, on, note) {
+  try { const ok = await Leg.rpc('leg_mgr_tick', { p_key: d.key, p_item: d.id, p_on: on, p_note: note }); await Store.poll(); toast(!ok ? 'Not saved: this task has changed. Please look again.' : on ? 'දැනුම් දුන්නා · Reported done. The operations head will confirm.' : 'Undone.'); }
+  catch (e) { toast('No connection: not saved. Try again.'); }
+  return render();
+}
 async function saveEvent(key, mut) {
   await updRec(key, r => {
     if (!r.items || !r.items.length) r.items = itemsOf(r).map(i => ({ id: newId(), text: i.text, owner: i.owner || '', due: i.due || '', done: !!i.done, doneAt: i.doneAt || '' }));
@@ -6256,7 +6294,7 @@ document.addEventListener('change', async e => {
       if (!await needUnlock('Restoring a backup replaces all data.')) return;
       try { const j = JSON.parse(await f.text()); if (!j.data || !j.data.config) throw new Error('That file is not a planner backup.'); const sal = j.app !== 'legendary-planner';
         const data = legFromBackup(j); if (!await askConfirm(sal ? `Replace everything here with Legendary Bakers from the Salgado backup of ${fmtDate((j.at || '').slice(0, 10))}? The two passwords stay.` : `Replace all data with the Legendary backup from ${fmtDate((j.at || '').slice(0, 10))}?`)) return;
-        if (sal) { data.config.pinHash = CFG().pinHash; data.config.opsHash = CFG().opsHash; }
+        if (Leg.on()) ['pinHash', 'opsHash', 'recHash'].forEach(k => delete data.config[k]); else if (sal) { data.config.pinHash = CFG().pinHash; data.config.opsHash = CFG().opsHash; }
         const ok = await Store.replaceAll(data); Undo.clear(); if (!ok) { await askConfirm('The connection dropped, so the backup was NOT fully loaded. Check the internet, reload this page and load the same file again.'); return location.reload(); } await ensureConfig(); ui.scope = { kind: 'group' }; toast(sal ? 'Legendary Bakers loaded from the Salgado backup.' : 'Backup restored.'); render(); }
       catch (err) { toast(err.message || 'That file is not a planner backup.'); }
       return;
@@ -6403,7 +6441,7 @@ async function ensureConfig() {
     if (m9) toast('Your data was converted to the new version. A full copy of the old data is kept; see Set-up › Settings for the before/after check.');
     else if (m10) toast('Restaurant cost of sales is now kept per category (split in proportion to sales, so totals are unchanged).');
     const c = clone(CFG()); let ch = upgradeConfig(c);
-    if (!c.opsHash) { c.opsHash = await sha256(PIN_SALT + DEFAULT_OPS); ch = true; }
+    if (!Leg.on() && !c.opsHash) { c.opsHash = await sha256(PIN_SALT + DEFAULT_OPS); ch = true; }
     if (ch) await Store.set('config', c);
   } finally { Undo.off = false; }
 }
@@ -6427,8 +6465,8 @@ document.addEventListener('focusout', () => setTimeout(() => { if (Store.dirtyRe
 // =====================================================================
 // Legendary Planner: password gate, first run and start-up
 // The page asks for a password before showing anything: the training password (planning, actuals, incentive screens)
-// or the admin password (also approvals, Set-up and incentive settings). This keeps casual visitors out; it is not real
-// security, because the training database itself is open to anyone who has its address and key.
+// or the admin password (also approvals, Set-up and incentive settings). Passwords and PINs are
+// checked by the database itself (lock.sql): without a password or PIN it sends nothing.
 // =====================================================================
 function gateSet(v) { ui.gate = v; try { if (v) sessionStorage.setItem('lgp-gate', v); else sessionStorage.removeItem('lgp-gate'); } catch (e) { /* ignore */ } }
 function recoverHtml() {
@@ -6438,9 +6476,11 @@ function recoverHtml() {
       <label class="fld"><span>New admin password</span><input class="txt" type="password" id="rc-a1" autocomplete="new-password"></label><label class="fld"><span>Again</span><input class="txt" type="password" id="rc-a2" autocomplete="new-password"></label>
       <label class="fld"><span>New training password</span><input class="txt" type="password" id="rc-t1" autocomplete="new-password"></label><label class="fld"><span>Again</span><input class="txt" type="password" id="rc-t2" autocomplete="new-password"></label></div>
     <p class="note" id="rc-err" style="color:var(--bad)"></p><div class="btns"><button class="btn primary" type="submit">Set the new passwords</button><button class="btn" type="button" onclick="ui.recover=false;render()">Back</button></div></form>
-    ${CFG() && CFG().recHash ? '' : '<p class="note" style="margin-top:10px"><b>No recovery code has been created yet.</b> Reset the passwords through Supabase instead (the SQL reset), then create a code under Set-up › Settings.</p>'}</div></div>`;
+    ${Leg.on() || hasRec() ? '' : '<p class="note" style="margin-top:10px"><b>No recovery code has been created yet.</b> Reset the passwords through Supabase instead (the SQL reset), then create a code under Set-up › Settings.</p>'}</div></div>`;
 }
 function mgrGateForm() {
+  if (Leg.on()) return `<form id="mgr-form"><div class="form"><label class="fld"><span>Name · නම</span><input class="txt" id="mg-name" autocomplete="off"></label><label class="fld"><span>PIN</span><input class="txt" type="password" id="mg-pin" inputmode="numeric" autocomplete="off"></label></div>
+    <p class="note" id="mg-err" style="color:var(--bad)"></p><div class="btns"><button class="btn primary" type="submit">Open my page · මගේ පිටුව</button></div></form>`;
   const ppl = Object.entries((Store.get('bpeople') || {}).byName || {}).filter(([, x]) => x.kind && x.pinHash).map(([n]) => n).sort();
   if (!ppl.length) return '<p class="note">No manager has a PIN yet (the admin sets them under Tasks & Actions › Branch people).</p>';
   return `<form id="mgr-form"><div class="form"><label class="fld"><span>Name · නම</span><select id="mg-name">${ppl.map(n => `<option>${esc(n)}</option>`).join('')}</select></label><label class="fld"><span>PIN</span><input class="txt" type="password" id="mg-pin" inputmode="numeric" autocomplete="off"></label></div>
@@ -6472,7 +6512,7 @@ async function mgrPublish() {
 function gateHtml() {
   if (ui.recover) return recoverHtml();
   return `<div class="gate"><div class="card"><h1>Legendary Planner</h1><span class="legtag">Legendary Bakers · Training copy</span>
-    <p class="note">Enter the training password, or the admin password.</p>
+    ${ui.ended ? '<p class="callout warn">Your sign-in has ended. Enter the password again: changes that were not saved are kept on this computer and will be sent.</p>' : ''}<p class="note">Enter the training password, or the admin password.</p>
     <form id="gate-form"><input class="txt" type="password" id="gate-pw" autocomplete="current-password" aria-label="Password" autofocus>
     <p class="note" id="gate-err" style="color:var(--bad)"></p><div class="btns"><button class="btn primary" type="submit">Open</button><button class="btn linkbtn" type="button" onclick="ui.recover=true;render()">Forgot password?</button></div></form>
     <details style="margin-top:12px"${ui.mgrForm ? ' open' : ''}><summary class="note">Branch or regional manager · ශාඛා / කලාප කළමනාකරු</summary>${mgrGateForm()}</details>
@@ -6541,22 +6581,37 @@ function legFromBackup(j) {
 }
 document.addEventListener('submit', async e => {
   if (e.target.id === 'gate-form') {
-    e.preventDefault(); const pw = $('#gate-pw').value, h = await sha256(PIN_SALT + pw), c = CFG(), err = $('#gate-err');
-    if (c && h === c.pinHash) gateSet('director'); else if (c && c.opsHash && h === c.opsHash) gateSet('ops'); else { err.textContent = 'Wrong password.'; $('#gate-pw').select(); return; }
-    render(); return;
+    e.preventDefault(); const pw = $('#gate-pw').value, say = t => { const x = $('#gate-err'); if (x) x.textContent = t; };
+    say('Checking…'); let got; try { got = await Leg.login(pw); } catch (x) { return say('No connection to the database. Try again.'); }
+    if (got !== 'director' && got !== 'ops') { say(got === 'wait' ? LEG_WAIT : 'Wrong password.'); $('#gate-pw').select(); return; }
+    ui.ended = false; if (Leg.on()) { try { say('Opening…'); await openData(); } catch (x) { return say('Could not load the figures: ' + x.message); } }
+    gateSet(got); render(); return;
   }
   if (e.target.id === 'mgr-form') {
-    e.preventDefault(); const name = $('#mg-name').value, pin = $('#mg-pin').value.trim(), x = bpOf(name), err = $('#mg-err');
+    e.preventDefault(); const err = $('#mg-err');
+    if (Leg.on()) {
+      try { const r = await Leg.rpc('leg_mgr_login', { p_name: $('#mg-name').value, p_pin: $('#mg-pin').value.trim() });
+        if (!r || !r.ok) { err.textContent = r && r.wait ? LEG_WAIT : 'Wrong name or PIN · නම හෝ PIN අංකය වැරදියි.'; return; }
+        Leg.keep(r.key); if (!await openMgr(r.name)) { await Leg.logout(); err.textContent = 'This name is not set up as a manager yet.'; return; } } catch (x) { err.textContent = 'No connection. Try again.'; return; }
+      ui.ended = false; return render();
+    }
+    const name = $('#mg-name').value, pin = $('#mg-pin').value.trim(), x = bpOf(name);
     if (!x || !x.pinHash || await sha256(PIN_SALT + 'mgr:' + name + ':' + pin) !== x.pinHash) { err.textContent = 'Wrong PIN · PIN අංකය වැරදියි.'; return; }
     ui.mgr = name; ui.mgrTab = 'tasks'; gateSet('mgr'); try { sessionStorage.setItem('lgp-mgr', name); } catch (e2) { /* ignore */ } return render();
   }
   if (e.target.id === 'rec-form') {
     e.preventDefault(); const err = $('#rc-err'), code = $('#rc-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), a1 = $('#rc-a1').value, a2 = $('#rc-a2').value, t1 = $('#rc-t1').value, t2 = $('#rc-t2').value, c = CFG();
-    if (!c || !c.recHash) { err.textContent = 'No recovery code has been created for this planner.'; return; }
-    if (await sha256(PIN_SALT + 'rec:' + code) !== c.recHash) { err.textContent = 'That recovery code is not right.'; return; }
+    if (!Leg.on() && (!c || !c.recHash)) { err.textContent = 'No recovery code has been created for this planner.'; return; }
+    if (!Leg.on() && await sha256(PIN_SALT + 'rec:' + code) !== c.recHash) { err.textContent = 'That recovery code is not right.'; return; }
     if (a1.length < 6 || t1.length < 6) { err.textContent = 'Both passwords need at least 6 characters.'; return; }
     if (a1 !== a2 || t1 !== t2) { err.textContent = 'Each password must be typed the same twice.'; return; }
     if (a1 === t1) { err.textContent = 'The admin and training passwords must be different.'; return; }
+    if (Leg.on()) {
+      try { const r = await Leg.rpc('leg_recover', { p_code: code, p_admin: a1, p_ops: t1 });
+        if (!r || !r.ok) { err.textContent = r && r.none ? 'No recovery code has been created for this planner.' : r && r.wait ? LEG_WAIT : 'That recovery code is not right.'; return; }
+        Leg.keep(r.key); await openData(); } catch (x) { err.textContent = 'No connection. Try again.'; return; }
+      ui.recover = false; ui.ended = false; gateSet('director'); toast('New passwords set. You are in as admin.'); return render();
+    }
     const pin = await sha256(PIN_SALT + a1), ops = await sha256(PIN_SALT + t1);
     await saveCfg(x => { x.pinHash = pin; x.opsHash = ops; });
     ui.recover = false; gateSet('director'); toast('New passwords set. You are in as admin.'); render(); return;
@@ -6569,23 +6624,30 @@ document.addEventListener('submit', async e => {
     if (!f) { err.textContent = 'Choose the Salgado planner backup file.'; return; }
     let data; try { data = legFromBackup(JSON.parse(await f.text())); } catch (x) { err.textContent = x.message && !/JSON/.test(x.message) ? x.message : 'That file is not a planner backup.'; return; }
     err.textContent = 'Setting up…';
-    if (Store.mode === 'remote') { try { await Store.loadRemote(); } catch (x) { /* checked below */ } if (CFG()) { ui.firstRun = false; err.textContent = ''; toast('Someone has already set this planner up: use its password.'); return render(); } }
-    data.config.pinHash = await sha256(PIN_SALT + a1); data.config.opsHash = await sha256(PIN_SALT + t1);
+    if (Store.mode === 'remote') { let r; try { r = await Leg.rpc('leg_first', { p_admin: a1, p_ops: t1 }); } catch (x) { err.textContent = 'Could not reach the database: ' + x.message; return; }
+      if (!r || !r.ok) { ui.firstRun = false; err.textContent = ''; toast('Someone has already set this planner up: use its password.'); return render(); } Leg.keep(r.key); ['pinHash', 'opsHash', 'recHash'].forEach(k => delete data.config[k]); }
+    else { data.config.pinHash = await sha256(PIN_SALT + a1); data.config.opsHash = await sha256(PIN_SALT + t1); }
     const ok = await Store.replaceAll(data);
     if (ok === false) { err.textContent = 'Could not save to the database: ' + (Store.error || 'no connection') + '. Has the set-up SQL been run?'; return; }
     await ensureConfig(); ui.firstRun = false; ui.scope = { kind: 'group' }; gateSet('director'); toast('Legendary Planner set up. You are in as admin.'); render();
   }
 });
+async function openData() { await Leg.state(); await Store.loadRemote(); if (!CFG()) throw new Error('nothing came back'); await ensureConfig(); Store.applyOutbox(); }
+async function openMgr(name) { const d = await Leg.rpc('leg_mgr_data'); if (!d) return false; Store.data = d; Store.bump(); ui.mgr = name; ui.mgrTab = ui.mgrTab || 'tasks'; gateSet('mgr'); return true; }
 async function boot() {
   try { const g = sessionStorage.getItem('lgp-gate'); if (g === 'ops' || g === 'director') ui.gate = g; if (g === 'mgr' && sessionStorage.getItem('lgp-mgr')) { ui.gate = 'mgr'; ui.mgr = sessionStorage.getItem('lgp-mgr'); } } catch (e) { /* ignore */ }
   if (Store.remoteConfigured()) {
     Store.mode = 'remote'; Store.session = { legacy: true, roleChecked: true, user: '', access_token: '', refresh_token: '', expires_at: Infinity };
     ui.booting = true; render();
-    try { await Store.loadRemote(); } catch (e) { ui.booting = false; ui.loadErr = e.message; return render(); }
-    ui.booting = false;
-    if (!CFG()) { ui.firstRun = true; return render(); }
-    await ensureConfig(); render();
-    Store.applyOutbox(); render();
+    try {
+      try { Leg.key = sessionStorage.getItem('lgp-key') || ''; } catch (e) { /* ignore */ }
+      const st = await Leg.state();
+      if (!st.role) { Leg.keep(''); gateSet(null); ui.mgr = null; }
+      else if (st.role === 'mgr') { if (!await openMgr(st.name)) { await Leg.logout(); gateSet(null); } }
+      else { await openData(); if (!['ops', 'director'].includes(ui.gate) || st.role === 'ops') gateSet(st.role); }
+      ui.firstRun = !st.setup;
+    } catch (e) { ui.booting = false; ui.loadErr = e.message; return render(); }
+    ui.booting = false; render();
     setInterval(() => Store.poll(), 30000);
     setInterval(() => { if (Store.unsaved()) Store.flush(); }, 15000);
     window.addEventListener('online', () => Store.flush());
