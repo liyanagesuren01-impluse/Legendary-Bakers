@@ -97,7 +97,7 @@ aside.levers { position: sticky; top: 170px; max-height: calc(100vh - 185px); ov
 .callout.bad { background: var(--bad-soft); }
 
 /* Tables */
-.tw { overflow-x: auto; overflow-y: hidden; }
+.tw { overflow-x: auto; overflow-y: hidden; } .wraps td, .wraps th { white-space: normal; }
 .tw thead { position: relative; z-index: 4; }
 .tw thead.floating th { box-shadow: 0 2px 4px rgba(0,0,0,.12); }
 /* Frozen headings: column titles stay on top, line names stay on the left */
@@ -202,6 +202,8 @@ input:disabled, select:disabled { background: var(--surface-2); color: var(--mut
   .pdoc .chart svg { max-height: 240px; }
 }
 @media (max-width: 900px) {
+  header.top { position: static; } /* on a phone the fixed header covered half the screen */
+  .sync { flex-wrap: wrap; margin-left: 0; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   aside.levers { position: static; max-height: none; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -355,6 +357,17 @@ function toast(msg, ms = 3500) {
 // =====================================================================
 // Storage: one key-value table. Local (this browser) or Supabase (shared).
 // =====================================================================
+// The set-up is one record. "base" = what this screen last got from the database, "mine" = what it now wants to save, "theirs" = what the
+// database holds now. Whatever was changed here is kept; everything else is taken from the database. Lists (branches, categories…) are joined item by item.
+const same = (a, b) => { if (a === b) return true; if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false; const k = Object.keys(a), j = Object.keys(b); return k.length === j.length && k.every(x => same(a[x], b[x])); };
+function merge3(base, mine, theirs) {
+  if (same(mine, base)) return theirs; if (same(theirs, base) || same(mine, theirs)) return mine;
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x), ids = x => Array.isArray(x) && x.length && x.every(i => obj(i) && i.id);
+  if (obj(base) && obj(mine) && obj(theirs)) { const o = {}; for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) { const v = merge3(base[k], mine[k], theirs[k]); if (v !== undefined) o[k] = v; } return o; }
+  if (ids(base) && ids(mine) && ids(theirs)) { const by = l => Object.fromEntries(l.map(i => [i.id, i])), B = by(base), M = by(mine), T = by(theirs);
+    return [...mine.map(i => i.id), ...theirs.map(i => i.id).filter(i => !M[i])].map(i => merge3(B[i], M[i], T[i])).filter(Boolean); }
+  return mine;
+}
 const Store = {
   mode: 'local', data: {}, rev: 0, mine: {}, inflight: {}, session: null, lastSync: null, pending: 0, error: '', onChange: null,
   remoteConfigured() { return !!(SUPABASE_URL && SUPABASE_KEY); },
@@ -363,6 +376,7 @@ const Store = {
   bump() { this.rev++; Engine.clear(); },
   async set(k, v) { Undo.record(k, this.data[k]); this.data[k] = v; this.bump(); return this.persist(k, v); },
   async del(k) { Undo.record(k, this.data[k]); delete this.data[k]; this.bump(); return this.persist(k, null); },
+  async delMany(ks) { ks.forEach(k => { delete this.data[k]; }); this.bump(); if (this.mode === 'local') return this.persist(); ks.forEach(k => { this.outbox.delete(k); this.outbox.set(k, null); }); this.saveOutbox(); return this.flush(); },
   async persist(k, v) {
     if (this.mode === 'local') { try { localStorage.setItem('lgp-db', JSON.stringify(this.data)); } catch (e) { toast('Could not save on this computer (storage full or blocked).'); return false; } return true; }
     this.queue(k, v); return this.flush();
@@ -438,17 +452,19 @@ const Store = {
       rows.forEach(x => { if (x.value !== null) all[x.key] = x.value; if (!latest || x.updated_at > latest) latest = x.updated_at; });
       if (rows.length < 1000) break; from += 1000;
     }
-    this.data = all; this.lastSync = latest || new Date(0).toISOString(); this.bump();
+    this.data = all; this.cfgBase = all.config ? clone(all.config) : null; this.lastSync = latest || new Date(0).toISOString(); this.bump();
   },
   async push(rows) {
     this.pending++; this.error = ''; this.onChange && this.onChange('sync');
-    const now = new Date().toISOString();
+    const now = new Date().toISOString(), cfg = rows.find(r => r.key === 'config' && r.value); let joined = null;
     try {
       rows.forEach(r => { this.inflight[r.key] = (this.inflight[r.key] || 0) + 1; });
       try {
-        const res = await this.api('/rest/v1/kv?select=key,updated_at', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify(rows.map(r => ({ key: r.key, value: r.value, updated_at: now, updated_by: this.session ? this.session.user : '' }))) });
+        if (cfg && this.cfgBase) { const c = (await (await this.api('/rest/v1/kv?select=value&key=in.("config")')).json())[0]; if (c && c.value && !same(c.value, this.cfgBase)) joined = merge3(this.cfgBase, cfg.value, c.value); }
+        const res = await this.api('/rest/v1/kv?select=key,updated_at', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: JSON.stringify(rows.map(r => ({ key: r.key, value: r === cfg && joined ? joined : r.value, updated_at: now, updated_by: this.session ? this.session.user : '' }))) });
         const back = await res.json().catch(() => []);
         (Array.isArray(back) ? back : []).forEach(x => { if (x.key && x.updated_at && !(this.mine[x.key] > x.updated_at)) this.mine[x.key] = x.updated_at; });
+        if (cfg) { this.cfgBase = clone(joined || cfg.value); if (joined && this.data.config === cfg.value) { this.data.config = joined; this.bump(); this.onChange && this.onChange('remote'); } }
       } finally { rows.forEach(r => { if (!--this.inflight[r.key]) delete this.inflight[r.key]; }); }
       return true;
     } catch (e) {
@@ -465,7 +481,7 @@ const Store = {
     try {
       const r = await this.api(`/rest/v1/kv?select=key,value&key=in.(${keys.map(k => '"' + encodeURIComponent(k) + '"').join(',')})`);
       const rows = await r.json(), got = new Set(rows.map(x => x.key));
-      rows.forEach(x => { if (x.value === null) delete this.data[x.key]; else this.data[x.key] = x.value; });
+      rows.forEach(x => { if (x.key === 'config' && x.value) this.cfgBase = clone(x.value); if (x.value === null) delete this.data[x.key]; else this.data[x.key] = x.value; });
       keys.forEach(k => { if (!got.has(k)) delete this.data[k]; });
       this.bump(); this.onChange && this.onChange('remote');
     } catch (e) { /* the next refresh brings it back */ }
@@ -476,7 +492,7 @@ const Store = {
       const r = await this.api(`/rest/v1/kv?select=key,value,updated_at&updated_at=gt.${encodeURIComponent(this.lastSync)}&order=updated_at`);
       const rows = await r.json(); if (!rows.length) return;
       // Skip a row for a key we are still saving, or an older copy of something we saved since (it would undo our change on screen).
-      rows.forEach(x => { if (x.updated_at > this.lastSync) this.lastSync = x.updated_at; if (this.inflight[x.key] || this.outbox.has(x.key) || (this.mine[x.key] && x.updated_at <= this.mine[x.key])) return; if (x.value === null) delete this.data[x.key]; else this.data[x.key] = x.value; });
+      rows.forEach(x => { if (x.updated_at > this.lastSync) this.lastSync = x.updated_at; if (this.inflight[x.key] || this.outbox.has(x.key) || (this.mine[x.key] && x.updated_at <= this.mine[x.key])) return; if (x.key === 'config' && x.value) this.cfgBase = clone(x.value); if (x.value === null) delete this.data[x.key]; else this.data[x.key] = x.value; });
       this.bump(); this.onChange && this.onChange('remote');
     } catch (e) { this.error = 'Connection problem: ' + e.message; this.onChange && this.onChange('sync'); }
   },
@@ -587,11 +603,11 @@ function selectableMonths() {
 }
 const unitById = id => CFG().units.find(u => u.id === id);
 const regionById = id => CFG().regions.find(r => r.id === id);
-const catById = id => CFG().cats.find(c => c.id === id) || { id, name: id, section: '' };
+const catById = id => CFG().cats.find(c => c.id === id) || { id, name: ((CFG().gone || {})[id]) || 'Removed category', section: '' };
 const secById = id => {
   if (id === 'kitchen') return { id, name: 'Kitchen (production centre)' };
   if (String(id).startsWith('sm:')) { const sid = id.slice(3); for (const u of CFG().units) { const s = ((Store.get('base:' + u.id) || {}).small || []).find(x => x.id === sid); if (s) return { id, name: `${s.name || 'Small centre'} (in-house, ${u.name})` }; } return { id, name: 'Small centre' }; }
-  return CFG().sections.find(s => s.id === id) || { id, name: id };
+  return CFG().sections.find(s => s.id === id) || { id, name: ((CFG().gone || {})[id]) || 'Removed production unit' };
 };
 const catsOfKind = kind => CFG().cats.filter(c => (c.kind || 'bakery') === kind);
 const catsOfSection = sid => { const t = CFG().sections.find(s => s.id === sid); return t ? (t.cats || []).map(catById) : []; };
@@ -1172,9 +1188,12 @@ const actualRegion = (rid, ym) => resolveActual('actR:' + rid, ym);
 // Actual P&L per branch. A month entered as a month is used as entered. A month known only from weekly entries is an estimate:
 // sales, raw material / purchases, wastage and gas & packing are scaled up to the full month; fixed costs (staff, overheads,
 // branch expenses, finance cost, capex) are taken from the budget (or plan) for that month until the month is entered.
-// A branch with empty lines is "incomplete": shown on its own, but left out of totals, comparisons and rankings.
+// A branch with empty lines is "incomplete": shown on its own, but left out of totals, comparisons and rankings. Submitting a month
+// finishes it: lines still empty (or added to the set-up later) count as zero and are named in the notice.
 const hasFin = u => num(baseOf(u).fin) > 0 || Object.values(planRec(u)).some(p => num((p.fix || {}).fin) > 0);
 const VAR_LINES = ['wastage', 'gaspack'];
+// Categories with amounts in a month's actuals that the branch no longer has (taken off its list, or deleted, after the month was entered).
+const droppedCats = (u, v) => { const now = new Set(costCats(u)), has = x => isNum(x) && +x !== 0; return [...new Set(['sales', 'rm', 'tr'].flatMap(f => Object.entries((v || {})[f] || {}).filter(([c, x]) => c[0] !== '_' && !now.has(c) && has(x)).map(([c]) => c)))]; };
 function regionActual(rid, ym) {
   return Engine.m(`ar:${rid}:${ym}`, () => {
     const out = {}, meta = {}, us = unitsIn(rid).filter(u => openIn(u, ym));
@@ -1184,10 +1203,11 @@ function regionActual(rid, ym) {
       if (isRest(u) && isNum((v.rm || {})._all) && !u.cats.some(c => isNum((v.rm || {})[c]))) { const S = sum(u.cats.map(c => num((v.sales || {})[c]))), R = num(v.rm._all); u.cats.forEach(c => { L.salesC[c] = num((v.sales || {})[c]); L.rmC[c] = S ? R * L.salesC[c] / S : 0; }); } // older entries: one total
       else costCats(u).forEach(c => {
         if (u.cats.includes(c)) L.salesC[c] = num((v.sales || {})[c]);
-        const sp = isSupplied(u, c), x = sp ? (v.tr || {})[c] : (v.rm || {})[c];
+        const sp = isSupplied(u, c); let x = sp ? (v.tr || {})[c] : (v.rm || {})[c]; if (!isNum(x)) x = sp ? (v.rm || {})[c] : (v.tr || {})[c]; // entered before "comes from" was changed
         if (sp) L.trC[c] = num(x); else L.rmC[c] = num(x);
         if (L.salesC[c] && !isNum(x)) missing.push((sp ? 'Purchases from ' + ((unitById(srcOf(u, c).from) || {}).name || 'main branch') + ' · ' : isRest(u) ? 'Cost of sales · ' : 'RM · ') + catById(c).name);
       });
+      const gone = droppedCats(u, v); gone.forEach(c => { L.salesC[c] = num((v.sales || {})[c]); L.rmC[c] = num((v.rm || {})[c]) + num((v.tr || {})[c]); });
       VAR_LINES.forEach(k => { if (k === 'wastage' && isRest(u)) return; L[k] = num(v[k]); if (!isNum(v[k])) missing.push(lineLabel(k)); });
       if (wk) {
         const P = unitL(u, ym, 'bp') || blankL();
@@ -1198,8 +1218,9 @@ function regionActual(rid, ym) {
         lines.forEach(k => { L[k] = num(v[k]); if (!isNum(v[k]) && k !== 'bm' && !REG_LINES.includes(k)) missing.push(k === 'oh' ? 'Branch overheads' : lineLabel(k)); }); L.ohB = ohBOf(v); // regional cost lines are optional (older figures)
         L.capex = num(v.capex); L.maint = num(v.maint); L.branchExp = num(v.branchExp); L.oh += L.maint; if (!isNum(v.branchExp)) missing.push('Branch expenses');
         for (const k of Object.keys(prodCostsBase(u))) { L.prodS[k] = num((v.prod || {})[k]); if (!isNum((v.prod || {})[k])) missing.push('Production staff · ' + secById(k).name); }
+        for (const [k, x] of Object.entries(v.prod || {})) if (!(k in L.prodS) && num(x)) L.prodS[k] = num(x); // a production unit closed since
       }
-      out[u.id] = L; meta[u.id] = { src: a.src, covered: a.covered, days: a.days, submitted: a.submitted, missing, incomplete: missing.length > 0, salesTD: a.salesTD };
+      out[u.id] = L; meta[u.id] = { src: a.src, covered: a.covered, days: a.days, submitted: a.submitted, missing: a.submitted ? [] : missing, blank: a.submitted ? missing : [], gone, incomplete: !a.submitted && missing.length > 0, salesTD: a.salesTD };
     }
     const inUs = us.filter(u => out[u.id]);
     setSupply(inUs, out, true, { mode: 'actual', ym }); setSecSales(inUs, out, { mode: 'actual', ym });
@@ -1265,10 +1286,25 @@ function regionBench(rid, ym, src = 'actual') {
 
 // ---------- Budget ----------
 // Compare actuals with the approved budget; months it doesn't cover use the plan (labelled "Plan").
-const inBudget = ym => { const b = currentBudget(); return !!(b && b.months.includes(ym)); };
+const inBudget = ym => { const b = currentBudget(); return !!(b && (b.covers || b.months).includes(ym)); };
 const budgetOrPlan = () => 'bp';
 const bpLabel = ms => ms.every(inBudget) ? 'Budget' : ms.some(inBudget) ? 'Budget / plan' : 'Plan';
-const currentBudget = () => { const c = CFG(); return c && c.budgetId ? Store.get('budget:' + c.budgetId) : null; };
+// One standing budget: for every month, the budget approved most recently. "months" = the period it is shown for (the latest approval);
+// "covers" = every month it holds, so earlier months keep the last budget approved for them. Approving joins them into one record and removes the old ones.
+const currentBudget = () => Engine.m('curb', () => { const c = CFG(), all = c && c.budgetId ? Store.keys('budget:').map(k => Store.get(k)) : []; const cur = all.length ? Store.get('budget:' + c.budgetId) || all.reduce((a, x) => (x.approvedAt || '') > (a.approvedAt || '') ? x : a) : null; return cur ? joinBudgets(all, cur) : null; });
+const budName = ms => { const b = currentBudget(); return b ? [...new Set(ms.map(m => (b.names || {})[m]).filter(Boolean))].join(', ') || b.name : ''; }; // the name each month's budget was approved under
+function joinBudgets(list, cur) {
+  const best = {}; // month -> the latest approval that holds it
+  for (const b of [...list, cur]) if (b && b.data && Array.isArray(b.months)) for (const m of b.covers || b.months) { const at = (b.at || {})[m] || b.approvedAt || ''; if (!best[m] || at >= best[m].at) best[m] = { at, b }; }
+  const covers = Object.keys(best).sort(), o = { ...cur, covers, at: {}, names: {}, data: {}, extras: { staff: [], capex: [], openings: [], hc: {} } };
+  for (const m of covers) {
+    const { at, b } = best[m], x = b.extras || {}; o.at[m] = at; o.names[m] = (b.names || {})[m] || b.name || '';
+    for (const [id, d] of Object.entries(b.data)) if (d && d[m]) (o.data[id] = o.data[id] || {})[m] = d[m];
+    ['staff', 'capex', 'openings'].forEach(k => o.extras[k].push(...(x[k] || []).filter(e => e.ym === m)));
+    for (const [id, d] of Object.entries(x.hc || {})) if (d && d[m]) (o.extras.hc[id] = o.extras.hc[id] || {})[m] = d[m];
+  }
+  return o;
+}
 function snapshotBudget(name, ms = months()) {
   const c = CFG(), data = {}, extras = { staff: [], capex: [], openings: [], hc: {} };
   for (const ym of ms) for (const r of c.regions) {
@@ -1649,7 +1685,7 @@ function kpiHtml() {
   const est = meta.weekly.length ? ' · <span class="pill warn">part from weekly</span>' : '';
   const vs = (k, a, bb) => { if (a == null || bb == null) return ''; const v = varianceOf(k, bb, a); return `<span class="pill ${statusOf(v) === 'good' ? 'good' : statusOf(v) === 'amber' ? 'warn' : 'bad'}" title="Against the ${inBudget(ym) ? 'budget' : 'plan'} of the same branches: ${money(bb)}">${bb > 0 ? spct(v.pct) : (v.diff >= 0 ? '+' : '−') + money(Math.abs(v.diff)).replace(/^−/, '')}</span>`; };
   return `<div class="kpis">
-    <div class="kpi"><div class="lab">${bw} sales · ${monthLabel(ym)}</div><div class="v">${B ? money(B.sales) : '—'}</div><div class="sub">${inBudget(ym) ? esc(b.name) : 'Plan · not in an approved budget'}</div></div>
+    <div class="kpi"><div class="lab">${bw} sales · ${monthLabel(ym)}</div><div class="v">${B ? money(B.sales) : '—'}</div><div class="sub">${inBudget(ym) ? esc(budName([ym])) : 'Plan · not in an approved budget'}</div></div>
     <div class="kpi"><div class="lab">Actual sales · ${monthLabel(ym)}${meta.weekly.length ? ' (projected)' : ''}</div><div class="v">${A ? money(A.sales) : '—'}</div><div class="sub">${A ? vs('sales', A.sales, BL && BL.sales) + est + (meta.weekly.length ? ` · so far ${money(sum(meta.weekly.filter(r => !r.incomplete).map(r => r.salesTD)) + (A.sales - sum(meta.weekly.filter(r => !r.incomplete).map(r => unitL(r.u, ym, 'actual').sales))))}` : '') : 'Nothing entered yet'}</div></div>
     <div class="kpi"><div class="lab">${bw} net profit</div><div class="v${B && B.np < 0 ? ' neg' : ''}">${B ? money(B.np) : '—'}</div><div class="sub">${B && B.sales ? pct(B.np / B.sales) + ' of sales' : ''}</div></div>
     <div class="kpi"><div class="lab">Actual net profit</div><div class="v${A && A.np < 0 ? ' neg' : ''}">${A ? money(A.np) : '—'}</div><div class="sub">${A ? (A.sales ? pct(A.np / A.sales) + ' of sales ' : '') + vs('np', A.np, BL && BL.np) + (meta.incomplete.length ? ` · <span class="pill warn" title="Left out until their figures are complete">${meta.incomplete.length} incomplete, left out</span>` : meta.missingUnits.length || meta.regMissing.length ? ' · <span class="pill warn">not all in</span>' : '') : ''}</div></div></div>`;
@@ -1721,6 +1757,8 @@ function metaNotes(scope, ymOrMonths) {
     if (m.missingUnits.length) out.push(pre + `not entered yet: ${m.missingUnits.map(r => esc(r.u.name)).join(', ')}. Budget and benchmark comparisons leave ${m.missingUnits.length === 1 ? 'it' : 'them'} out until entered.`);
     if (m.regMissing.length) out.push(pre + `regional costs not entered yet: ${m.regMissing.map(x => esc(regionById(x.rid).name)).join(', ')}. The ${inBudget(ym) ? 'budgeted' : 'planned'} regional costs are used until they are.`);
     const ml = m.incomplete; if (ml.length) out.push(pre + `<b>incomplete</b>, so left out of ${scope.kind === 'unit' ? 'region and group' : 'these'} totals, comparisons and rankings until finished: ${ml.map(r => `${esc(r.u.name)} (empty: ${r.missing.slice(0, 4).map(esc).join(', ')}${r.missing.length > 4 ? '…' : ''})`).join('; ')}.`);
+    const bl = m.rows.filter(r => r.blank && r.blank.length); if (bl.length) out.push(pre + `submitted with empty lines, which count as zero: ${bl.map(r => `${esc(r.u.name)} (${r.blank.slice(0, 4).map(esc).join(', ')}${r.blank.length > 4 ? '…' : ''})`).join('; ')}. To fill one in, unlock the month under Actuals.`);
+    const dc = m.rows.filter(r => r.gone && r.gone.length); if (dc.length) out.push(pre + `counted, though no longer on the branch's list of categories: ${dc.map(r => `${esc(r.u.name)} (${r.gone.map(c => `${esc(catById(c).name)} ${money(num((((actualUnit(r.u, ym) || {}).v || {}).sales || {})[c]))}`).join(', ')})`).join('; ')}. Check they were not entered twice.`);
     const sw = supplyWaiting(scope, ym); if (sw.length) out.push(pre + sw.map(x => `<b>${esc(x.X.name)}: outlet figures still to come</b> from ${x.w.map(r => `${esc(r.u.name)} (${r.why})`).join(', ')}. Its outlet sales and the sales base for its raw material % and production staff count only the outlets that have entered, so those look worse than they are until the rest do.`).join(' '));
     const sp = splitPairs(scope, ym); if (sp.length) out.push(pre + `goods passing between a finished and an incomplete branch are not cancelled out in these totals (${sp.map(x => `${esc(x.from.name)} → ${esc(x.to.name)}`).join(', ')}): the finished branch's outlet sales or purchases stand in for the missing side until both are complete.`);
   }
@@ -2235,11 +2273,11 @@ function whatIfCard(kind, which) {
 VIEWS.budgets = {
   levers: () => perPicker('bud', 'Budget period') + '<p class="note">Pick the months to budget, then approve. An approved budget shows its own months by default.</p><hr style="border:0;border-top:1px solid var(--line);margin:12px 0">' + whatIfHtml('wiB'),
   main() {
-    const b = currentBudget(), sc = ui.scope, ms = perMonths('bud'), inB = m => b && b.months.includes(m);
+    const b = currentBudget(), sc = ui.scope, ms = perMonths('bud'), inB = m => b && inBudget(m);
     const kindOf = m => inB(m) ? 'budget' : 'plan';
     const Ls = ms.map(m => scopeL(sc, m, kindOf(m))), T = sumL(Ls.filter(Boolean));
     const mixed = b && ms.some(m => !inB(m)), same = b && ms.length === b.months.length && ms.every(inB);
-    const head = `<div class="card"><header><div><h2>${same ? 'Budget' : b && !mixed ? 'Budget' : b && ms.some(inB) ? 'Budget and plan' : 'Plan'} · ${perLabel('bud')}</h2><p class="note">${b ? `Approved budget: <b>${esc(b.name)}</b> (${monthLabel(b.months[0])} – ${monthLabel(b.months[b.months.length - 1])}), approved ${fmtDate(b.approvedAt)}${b.approvedBy ? ' by ' + esc(b.approvedBy) : ''}, locked. ` : 'No approved budget yet: below is the Monthly plan for the chosen months. '}${esc(scopeName(sc))}.</p></div>
+    const head = `<div class="card"><header><div><h2>${same ? 'Budget' : b && !mixed ? 'Budget' : b && ms.some(inB) ? 'Budget and plan' : 'Plan'} · ${perLabel('bud')}</h2><p class="note">${b ? `${ms.some(inB) ? `Approved budget: <b>${esc(budName(ms.filter(inB)))}</b>, approved ${[...new Set(ms.filter(inB).map(m => fmtDate((b.at || {})[m] || b.approvedAt)))].join(', ')}, locked.` : 'No approved budget for these months: below is the Monthly plan.'} One budget is kept for each month: the latest approved. ` : 'No approved budget yet: below is the Monthly plan for the chosen months. '}${esc(scopeName(sc))}.</p></div>
       <div class="btns"><button class="btn" data-act="print-budget">Print (with tasks)</button><button class="btn" data-act="print-budget-si">Print in Sinhala · සිංහලෙන්</button>${isApprover() ? `<button class="btn" data-act="mgr-publish" title="Sends the Sinhala budget and budget-vs-actual pages to the branch and regional managers. Each sees only their own branch or region.">Publish to managers</button>` : ''}${online() && !isApprover() ? '<span class="note">Budgets are approved by the super admin or the operations head.</span>' : same ? '<button class="btn primary" data-act="approve">Approve a new budget</button>' : `<button class="btn primary" data-act="approve">${b ? 'Replace the budget with the plan for ' : 'Approve the plan as the budget for '}${perLabel('bud')}</button>`}</div></header>
       ${mixed ? `<div class="callout warn">Months outside the approved budget (${ms.filter(m => !inB(m)).map(monthLabel).join(', ')}) show the plan.</div>` : ''}
       <p class="note">Branch manager and regional manager pay are inside branch overheads, chef pay inside production staff.</p></div>`;
@@ -2358,8 +2396,10 @@ function entryCard(t) {
           : row(catById(c).name + ' · raw material cost' + (u.cats.includes(c) ? (suppliedCats(u).includes(c) ? ' (incl. goods for outlets)' : '') : ' (goods for outlets)'), 'rm', c, bud ? bud.rmC[c] || 0 : null);
       });
     }
+    const dropped = droppedCats(u, v);
+    if (dropped.length) { rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">No longer on this branch's list (still counted: set to 0 if entered twice)</td></tr>`; dropped.forEach(c => { rows += row(catById(c).name + ' · sales', 'sales', c, null) + row(catById(c).name + ' · cost', isNum((v.tr || {})[c]) && !isNum((v.rm || {})[c]) ? 'tr' : 'rm', c, null); }); }
     { // turnover and the SSCL on it (worked out, never typed)
-      const sOf = o => sum(u.cats.map(c => num(((o || {}).sales || {})[c]))), X = ssclParts(Object.fromEntries(u.cats.map(c => [c, num((v.sales || {})[c])])), ymRef), T = ssclSet();
+      const sOf = o => sum([...u.cats, ...droppedCats(u, o)].map(c => num(((o || {}).sales || {})[c]))), X = ssclParts(Object.fromEntries([...u.cats, ...dropped].map(c => [c, num((v.sales || {})[c])])), ymRef), T = ssclSet();
       const pS = prevA ? sOf(prevA.v) : null, pX = prevA ? ssclOf(Object.fromEntries(u.cats.map(c => [c, num((prevA.v.sales || {})[c])])), prevYm) : null, S = sOf(v), f = x => x == null ? '—' : full(x), b = x => bud ? full(x * share) : '—', e = isMonth ? '<td></td>' : '';
       rows += `<tr class="total"><td>Turnover (total sales)</td><td>${f(S)}</td><td class="note">${f(pS)}</td><td class="note">${b(bud && bud.sales)}</td>${e}</tr>`;
       if (isMonth) rows += `<tr><td>(−) SSCL <span class="note">worked out by the planner${ymRef < T.from ? `: applies from ${monthLabel(T.from)}` : X.on ? `: ${T.rate}% on ${T.trade}% of trading sales and ${T.other}% of other sales` : `: none, sales are not over Rs ${full(T.min)} this month`}</span></td><td>${f(X.amt)}</td><td class="note">${f(pX)}</td><td class="note">${b(bud && bud.sscl)}</td>${e}</tr>
@@ -2409,7 +2449,7 @@ const VAR_REPORTS = [[1, 'Actual P&L vs budget'], [2, 'This month vs previous mo
 const seRatio = (L, k) => { if (!L) return null; const c = k === 'ss' ? L.ss : (L.prodS || {})[k], s = k === 'ss' ? L.sales : (L.secSales || {})[k]; return s > 0 && isNum(c) ? c / s : null; };
 const seBench = (u, k) => k === 'ss' ? incBenchSS(u) : incBenchProd(u, k);
 const seType = (u, k) => k === 'ss' ? 'ss' : k === 'kitchen' || isRest(u) ? 'kitchen' : (baseOf(u).small.find(s => smallKey(s.id) === k) || {}).type || k;
-const seName = (u, k) => { if (k === 'ss') return 'Sales & service staff'; if (k === 'kitchen' || isRest(u)) return 'Kitchen'; const s = baseOf(u).small.find(x => smallKey(x.id) === k); return s ? `${s.name || 'Kitchen'} (${secById(s.type).name})` : secById(k).name; };
+const seName = (u, k) => { if (k === 'ss') return 'Sales & service staff'; if (k === 'kitchen' || isRest(u)) return 'Kitchen'; const s = baseOf(u).small.find(x => smallKey(x.id) === k); if (!s) return secById(k).name; const n = (s.name || 'Kitchen').trim(), t = secById(s.type).name.trim(); return n.toLowerCase() === t.toLowerCase() ? n : `${n} (${t})`; };
 const seTypeName = t => t === 'ss' ? 'Sales & service staff' : t === 'kitchen' ? 'Restaurant kitchen' : secById(t).name;
 const sePct = v => v == null ? '—' : pct(v);
 const seDiff = (a, b) => a == null || b == null ? '—' : `<span class="${a > b + 0.0005 ? 'neg' : 'okv'}">${a - b >= 0 ? '+' : '−'}${Math.abs((a - b) * 100).toFixed(1)} pts</span>`;
@@ -2633,9 +2673,9 @@ function printDocs(docs) {
   setTimeout(() => window.print(), 50);
 }
 function printBudget() {
-  const b = currentBudget(), sc = ui.scope, ms = perMonths('bud'), kindOf = m => b && b.months.includes(m) ? 'budget' : 'plan';
+  const b = currentBudget(), sc = ui.scope, ms = perMonths('bud'), kindOf = m => inBudget(m) ? 'budget' : 'plan';
   const parts = []; for (let i = 0; i < ms.length; i += 6) parts.push([i, Math.min(ms.length, i + 6)]);
-  const doc = s => { const Ls = ms.map(m => scopeL(s, m, kindOf(m))); return { title: `${b ? b.name : 'Plan (not approved)'} · ${scopeName(s)}`, meta: `Legendary Planner · Legendary Bakers (training) · ${perLabel('bud')}`, html: parts.map(part => monthlyTable(Ls, sumL(Ls.filter(Boolean)), { staff: true, rest: scopeAllRest(s), part, months: ms })).join('<div style="height:10px"></div>') + budgetTasksHtml(s, ms) }; };
+  const doc = s => { const Ls = ms.map(m => scopeL(s, m, kindOf(m))); return { title: `${b ? budName(ms) : 'Plan (not approved)'} · ${scopeName(s)}`, meta: `Legendary Planner · Legendary Bakers (training) · ${perLabel('bud')}`, html: parts.map(part => monthlyTable(Ls, sumL(Ls.filter(Boolean)), { staff: true, rest: scopeAllRest(s), part, months: ms })).join('<div style="height:10px"></div>') + budgetTasksHtml(s, ms) }; };
   const docs = [doc(sc)];
   const wi = whatIfCard(m => b && b.months.includes(m) ? 'budget' : 'plan', 'wiB'); if (wi) docs.push({ title: `What-if scenario · ${scopeName(sc)}`, meta: `${perLabel('wi')} · ${whatIfText(ui.wiB)}`, html: wi });
   if (sc.kind !== 'unit') scopeUnits(sc).forEach(u => docs.push(doc({ kind: 'unit', id: u.id })));
@@ -2701,15 +2741,15 @@ function siBudgetDoc(s, ms, kindOf, b, opt = {}) {
   const TK = budgetTasks(s, ms, true), lab = g => g === 'early' ? SI.early(monthLabel(ms[0])) : g === 'none' ? SI.nodate : monthLabel(g);
   const tasks = TK.length ? `<table class="zebra sitab"><thead><tr><th class="l">${SI.task}</th><th class="l">${SI.event}</th><th class="l">${SI.owner}</th><th>${SI.due}</th><th class="l">${SI.status}</th></tr></thead><tbody>
     ${TK.map(({ g, rows }) => `<tr class="total"><td class="l" colspan="5">${esc(lab(g))}</td></tr>` + rows.map(({ t, i, due }) => `<tr><td class="l" style="white-space:normal">${esc(i.si || i.text || t.title)}</td><td class="l" style="white-space:normal">${esc(t.si || t.title)}</td><td class="l">${esc(i.owner || '')}</td><td>${fmtDate(due)}</td><td class="l">${i.done ? `✓ ${SI.done} ${fmtDate(i.doneAt)}` : siTiming(due)}</td></tr>`).join('')).join('')}</tbody></table>` : `<p class="note">${SI.none}</p>`;
-  return { bare: true, cls: 'si sipage', title: '', meta: '', html: `<h1>${SI.budget} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(b.name) : SI.plan} · ${esc(perLabel('bud'))} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>${table}${opt.noTasks ? '' : `<h2 class="sih2">${SI.tasks}</h2>${tasks}`}` };
+  return { bare: true, cls: 'si sipage', title: '', meta: '', html: `<h1>${SI.budget} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(budName(ms)) : SI.plan} · ${esc(perLabel('bud'))} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>${table}${opt.noTasks ? '' : `<h2 class="sih2">${SI.tasks}</h2>${tasks}`}` };
 }
 // ---------- Budget vs actual in Sinhala (for branch and regional managers) ----------
 const SIV = { title: 'අයවැය සහ සත්‍ය', bud: 'අයවැය', act: 'සත්‍ය', diff: 'වෙනස', pct: '%', month: m => `${m} මාසය`, sofar: (a, b) => `මෙතෙක් (${a} – ${b})`,
   none: 'මෙම අයවැය කාලයට තවම සත්‍ය සංඛ්‍යා නැත.', legend: 'කොළ = අයවැයට වඩා හොඳයි · රතු = අවධානය යොමු කරන්න (විකුණුම් සහ ලාභ අඩුයි, නැතහොත් වියදම් වැඩියි).' };
 function siVarDoc(s, b) {
-  const all = b ? b.months : perMonths('bud'), kindOf = m => b && b.months.includes(m) && scopeL(s, m, 'budget') ? 'budget' : 'plan';
+  const all = b ? [...new Set([...b.covers.filter(m => m >= ymAdd(thisYm(), -2)), ...b.months])].sort() : perMonths('bud'), kindOf = m => inBudget(m) && scopeL(s, m, 'budget') ? 'budget' : 'plan';
   const ms = all.filter(m => m <= thisYm() && scopeL(s, m, 'actual') && (s.kind !== 'unit' || !isIncomplete(unitById(s.id), m)));
-  const head = `<h1>${SIV.title} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(b.name) : SI.plan} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>`;
+  const head = `<h1>${SIV.title} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(budName(ms)) : SI.plan} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>`;
   if (!ms.length) return { bare: true, cls: 'si sipage', title: '', meta: '', html: head + `<p class="note">${SIV.none}</p>` };
   const v = (L, ks) => L ? sum(ks.map(k => getV(L, k) || 0)) : null;
   const table = (label, mm) => {
@@ -2746,7 +2786,7 @@ async function printBudgetSi() {
   if (!document.getElementById('si-font')) { const l = document.createElement('link'); l.id = 'si-font'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&display=swap'; document.head.appendChild(l); }
   try { await Promise.race([document.fonts.load('16px "Noto Sans Sinhala"', 'අයවැය'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* the built-in Sinhala font is used */ }
   withFolded(() => {
-    const b = currentBudget(), sc = ui.scope, ms = perMonths('bud'), kindOf = m => b && b.months.includes(m) ? 'budget' : 'plan';
+    const b = currentBudget(), sc = ui.scope, ms = perMonths('bud'), kindOf = m => inBudget(m) ? 'budget' : 'plan';
     const docs = [siBudgetDoc(sc, ms, kindOf, b)];
     if (sc.kind !== 'unit') scopeUnits(sc).forEach(u => docs.push(siBudgetDoc({ kind: 'unit', id: u.id }, ms, kindOf, b)));
     printDocs(docs);
@@ -3023,18 +3063,18 @@ const SETUP_VIEWS = {
     if (!ui.usersLoaded) { loadUsers(); return '<div class="card"><h2>Users and roles</h2><p class="note">Loading…</p></div>'; }
     const roleSel = (id, cur, attrs) => `<select id="${id}" ${attrs} ${dis()}>${Object.entries(ROLE_NAME).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     return `<div class="card"><h2>Users and roles</h2>${lockBar()}
-      <table class="zebra" style="max-width:860px"><thead><tr><th class="l">Email</th><th class="l">Name</th><th class="l">Role</th><th></th></tr></thead><tbody>
-      ${(ui.users || []).map((x, i) => `<tr><td class="l">${esc(x.email)}</td><td class="l"><input class="txt" style="width:160px" id="un-nm-${i}" data-ch="user-name" data-email="${esc(x.email)}" value="${esc(x.name || '')}" ${dis()}></td><td class="l">${roleSel('ur-' + i, x.role, `data-ch="user-role" data-email="${esc(x.email)}"`)}</td><td>${x.email === (Store.session.user || '').toLowerCase() ? '<span class="note">you</span>' : `<button class="btn sm danger" data-act="user-del" data-email="${esc(x.email)}" ${dis()}>Remove</button>`}</td></tr>`).join('')}</tbody></table>
+      <div class="tw"><table class="zebra" style="max-width:860px"><thead><tr><th class="l">Email</th><th class="l">Name</th><th class="l">Role</th><th></th></tr></thead><tbody>
+      ${(ui.users || []).map((x, i) => `<tr><td class="l">${esc(x.email)}</td><td class="l"><input class="txt" style="width:160px" id="un-nm-${i}" data-ch="user-name" data-email="${esc(x.email)}" value="${esc(x.name || '')}" ${dis()}></td><td class="l">${roleSel('ur-' + i, x.role, `data-ch="user-role" data-email="${esc(x.email)}"`)}</td><td>${x.email === (Store.session.user || '').toLowerCase() ? '<span class="note">you</span>' : `<button class="btn sm danger" data-act="user-del" data-email="${esc(x.email)}" ${dis()}>Remove</button>`}</td></tr>`).join('')}</tbody></table></div>
       ${isUnlocked() ? `<div class="lv-h">Add a person</div><div class="form" style="max-width:860px"><label class="fld"><span>Email or login name</span><input class="txt" id="nu-email" autocomplete="off" autocapitalize="off"></label><label class="fld"><span>Name</span><input class="txt" id="nu-name" autocomplete="off"></label><label class="fld"><span>Role</span>${roleSel('nu-role', 'accountant', '')}</label>${online() ? `<label class="fld"><span>Password (at least 8; leave blank if they already have a sign-in)</span><input class="txt" type="password" id="nu-pw" autocomplete="new-password"></label>` : ''}</div>
         <div class="btns" style="margin-top:8px"><button class="btn primary" data-act="user-add">Add</button></div>` : ''}
       <p class="note" style="margin-top:10px"><b>Adding someone:</b> give a password above and the sign-in and the role are made together (to change a password later: Set-up › Logins & passwords). Or create their account in Supabase (Authentication › Users › Add user), then add the same email here with a role. Someone with an account but no role here can sign in but sees nothing. Removing someone here stops their access straight away; delete the account in Supabase too.</p>
-      <table class="zebra" style="max-width:860px;margin-top:8px"><thead><tr><th class="l">Role</th><th class="l">Can change</th></tr></thead><tbody>
+      <div class="tw"><table class="zebra wraps" style="max-width:860px;margin-top:8px"><thead><tr><th class="l">Role</th><th class="l">Can change</th></tr></thead><tbody>
         <tr><td class="l">Super admin</td><td class="l">Everything: Set-up, logins and passwords, users, all settings (incentive settings, incentive budget), approvals</td></tr>
         <tr><td class="l">Operations head</td><td class="l">Approves budgets and incentives and reopens submitted months; base figures and sales history; monthly planner, decisions, actuals, assessments, managers' small capex, HR tasks. No settings.</td></tr>
         <tr><td class="l">Director</td><td class="l">Everything the operations head does except approvals and Set-up: runs all scenarios and what-ifs (planner, VAT readiness), decisions, actuals until submitted, assessments, small capex, HR tasks. Can view Set-up but not change it; can show manager pay.</td></tr>
         <tr><td class="l">Head office accountant</td><td class="l">Actual figures (until a month is submitted), including month-end stock, debtors and trade creditors</td></tr>
         <tr><td class="l">HR executive</td><td class="l">Views incentives; payment report; marks approved incentives as paid</td></tr>
-        <tr><td class="l">Marketing</td><td class="l">Views only. No Set-up and no Staff incentives; manager pay always folded.</td></tr></tbody></table>
+        <tr><td class="l">Marketing</td><td class="l">Views only. No Set-up and no Staff incentives; manager pay always folded.</td></tr></tbody></table></div>
       <p class="note">Everyone with a role can see all screens and figures. Manager and regional manager pay is folded into overheads and back office on every screen, print and Excel file, unless a director or the operations head switches "Show manager pay" on for their own screen.</p></div>`;
   },
   logins() {
@@ -3077,8 +3117,8 @@ const SETUP_VIEWS = {
     return `<div class="card"><h2>Regional cost distribution</h2>${lockBar()}<p class="note">Regional costs (each region's own headings, entered under Base figures) start 100% with the main branch(es), shared equally. Each large branch takes the large %, each small branch / outlet the small %, taken equally from the main branches. When the main branches would carry less than a large branch, they count as large branches and everyone shares by weight (main and large = large %, small = small %), scaled to 100%. Franchises carry none. Restaurants carry their own.</p>
       <div class="form" style="max-width:520px"><label class="fld"><span>Each large branch (%)</span>${cfgNum('split.large', s.large)}</label><label class="fld"><span>Each small branch / outlet (%)</span>${cfgNum('split.small', s.small)}</label></div></div>
       <div class="card"><h2>How each region's costs are shared (${monthLabel(thisYm())})</h2>${CFG().regions.filter(r => r.kind !== 'restaurants').map(r => { const us = unitsIn(r.id).filter(u => openIn(u, thisYm())), w = regionalWeights(us);
-        return `<h3 style="margin:10px 0 4px">${esc(r.name)}</h3><table class="zebra"><thead><tr><th>Branch</th><th class="l">Type</th><th>Share of regional costs</th></tr></thead><tbody>${us.map(u => `<tr><td>${esc(u.name)}</td><td class="l">${esc(UNIT_TYPES[u.type])}${u.type === 'franchise' ? ' (none)' : ''}</td><td data-v="${w[u.id] || 0}" data-pct="1">${pct(w[u.id] || 0)}</td></tr>`).join('')}
-          <tr class="total"><td>Total</td><td></td><td>${pct(sum(Object.values(w)))}</td></tr></tbody></table>`; }).join('') || '<p class="note">No bakery regions yet.</p>'}</div>
+        return `<h3 style="margin:10px 0 4px">${esc(r.name)}</h3><div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th class="l">Type</th><th>Share of regional costs</th></tr></thead><tbody>${us.map(u => `<tr><td>${esc(u.name)}</td><td class="l">${esc(UNIT_TYPES[u.type])}${u.type === 'franchise' ? ' (none)' : ''}</td><td data-v="${w[u.id] || 0}" data-pct="1">${pct(w[u.id] || 0)}</td></tr>`).join('')}
+          <tr class="total"><td>Total</td><td></td><td>${pct(sum(Object.values(w)))}</td></tr></tbody></table></div>`; }).join('') || '<p class="note">No bakery regions yet.</p>'}</div>
       ${allocSetupCard()}`;
   },
   disc() {
@@ -3508,7 +3548,7 @@ function incMainHtml() {
   if (['acc', 'mgr', 'opshr'].includes(ui.incTab)) ui.incTab = 'dash';
   const ym = ui.ym, tab = ui.incTab || 'dash', mode = ui.incMode || 'actual', C = incCfgOf(ym), b = currentBudget();
   const cfgNote = C.from ? (C.own ? `Settings for ${monthLabel(ym)}.` : `Using the settings saved in ${monthLabel(C.from)}${C.from > ym ? ' (the first saved; they apply to every month before it too)' : ''}. A change here applies from ${monthLabel(ym)} onwards, until the next month with its own settings.`) : 'No incentive settings yet. The super admin sets the minimum qualifying sales and the percentages under Settings.';
-  const budNote = inBudget(ym) ? `Budget: ${esc(b.name)}.` : '<b>No approved budget covers this month</b>: actual incentives wait for one; simulations use the plan.';
+  const budNote = inBudget(ym) ? `Budget: ${esc(budName([ym]))}.` : '<b>No approved budget covers this month</b>: actual incentives wait for one; simulations use the plan.';
   let body = '';
   if (tab === 'dash') body = incDashHtml(ym);
   else if (['mgr', 'opshr', 'acc'].includes(tab) && mode === 'sim') body = incTargetsHtml(ym, tab);
@@ -4537,7 +4577,7 @@ function incPlHtml(ym) {
   const c = CFG(), start = c.plan.start, ib = incBudRec(), sc = ui.scope, pay = payOn(), can = !online() || isUnlocked(), d = can ? '' : 'disabled title="View only for your role"';
   const us = scopeUnits(sc).filter(u => !u.planned && u.type !== 'franchise');
   const types = u => INC_UNIT_TYPES(u);
-  const cols = ['prod', 'sales', 'sto'], short = { prod: 'Production', sales: 'Sales & service', acc: 'Head office accountants', sto: 'Branch accountants', bm: 'Branch manager', rm: 'Regional manager', ops: 'Operations head', hr: 'HR executive' };
+  const cols = ['prod', 'sales', 'sto'], short = { prod: 'Production', sales: 'Sales & service', acc: 'Head office accountants', sto: 'Branch accountants', bm: 'Branch manager', rm: 'Regional manager', ops: 'Operations head', hr: 'HR executive', mkt: 'Marketing' };
   const inp = (id, path, v) => `<input class="num" style="width:110px" id="incb-${id}" data-ch="inc-incb" data-path="${path}" value="${isNum(v) ? v : ''}" ${d}>`;
   const rows = us.map(u => { const e = (ib.u || {})[u.id] || {}, bs = baseSales(u), tot = sum(INC_UNIT_TYPES(u).map(t => num(e[t]))), shown = sum(types(u).map(t => num(e[t])));
     return `<tr><td>${esc(u.name)}</td><td>${rs(bs)}</td>${cols.map(t => `<td>${INC_UNIT_TYPES(u).includes(t) ? inp(`${u.id}-${t}`, `u.${u.id}.${t}`, e[t]) : ''}</td>`).join('')}<td class="dt">${rs(pay ? tot : shown)}${!pay && tot !== shown ? ' <span class="note">+ managers</span>' : ''}</td><td>${bs ? pct((pay ? tot : shown) / bs, 2) : '—'}</td></tr>`; }).join('');
@@ -5775,6 +5815,8 @@ VIEWS.overview.pdf = true;
    ===================================================================== */
 function setPath(o, path, v) { const ks = path.split('.'); let t = o; ks.slice(0, -1).forEach((k, i) => { if (t[k] == null) t[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; t = t[k]; }); const last = ks[ks.length - 1]; if (v === undefined) delete t[last]; else t[last] = v; }
 function getPath(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
+// Branch-months whose actuals have sales in a category, in words ('' = none).
+const catUse = (c, uid) => { const l = Store.keys(uid ? `act:${uid}:m:` : 'act:').filter(k => k.includes(':m:') && num((((Store.get(k) || {}).v || {}).sales || {})[c])); return l.slice(0, 4).map(k => `${(unitById(k.split(':')[1]) || {}).name || 'a removed branch'} ${monthLabel(k.slice(-7))}`).join(', ') + (l.length > 4 ? ` and ${l.length - 4} more` : ''); };
 async function updRec(key, mut, dflt = {}) { const r = clone(Store.get(key) || dflt); mut(r); await Store.set(key, r); }
 const updPlan = (u, ym, mut) => updRec('plan:' + u.id, r => { r.m = r.m || {}; r.m[ym] = r.m[ym] || {}; mut(r.m[ym]); }, { m: {} });
 
@@ -5902,8 +5944,13 @@ document.addEventListener('click', async e => {
       if (!await needApprove(b ? 'Replacing the approved budget needs the admin password.' : 'Approving the budget needs the admin password.')) return;
       const ms = perMonths('bud'), fy = ms.length === 1 ? monthLabel(ms[0]) : `${monthLabel(ms[0])} – ${monthLabel(ms[ms.length - 1])}`;
       const name = await askText(b ? 'Name for the new budget' : 'Name for the budget', `Budget ${fy}${b ? ' (revised)' : ''}`); if (name == null) return;
-      const id = newId(); await Store.set('budget:' + id, { ...snapshotBudget(name.trim() || `Budget ${fy}`, ms), approvedBy: 'Admin' }); await saveCfg(c => { c.budgetId = id; }); ui.per.bud = null;
-      toast('Budget approved and locked.'); return go();
+      const snap = { ...snapshotBudget(name.trim() || `Budget ${fy}`, ms), approvedBy: 'Admin' };
+      // the new approval replaces the earlier budget for its months; a revision inside the current period keeps the rest of that period
+      const id = newId(), old = Store.keys('budget:'), full = joinBudgets(b ? [b] : [], snap); if (b && ms.every(m => b.months.includes(m))) full.months = b.months;
+      const ok = await Store.set('budget:' + id, full), ok2 = ok && await saveCfg(c => { c.budgetId = id; }); ui.per.bud = null;
+      if (ok2 !== false && Store.get('config').budgetId === id && !Store.unsaved()) await Store.delMany(old); // only once the new one is safely saved
+      Undo.clear(); // an approval replaces the earlier budgets, so Undo must not step back over it
+      toast('Budget approved and locked. It replaces the earlier budgets for these months.'); return go();
     }
     case 'print-budget': return withFolded(printBudget);
     case 'print-budget-si': return printBudgetSi();
@@ -5915,7 +5962,8 @@ document.addEventListener('click', async e => {
     // Actuals
     case 'flush': { const ok = await Store.flush(); toast(ok ? 'All changes saved.' : `Still not saved. ${/Failed to fetch|NetworkError|Load failed/i.test(Store.error) || !Store.error ? 'No connection to the database' : 'Supabase answered: ' + Store.error.replace(/^Not saved: /, '').slice(0, 300)}. They are kept on this computer and will be sent again.`, 15000); return go(); }
     case 'act-submit': {
-      if (!await askConfirm('Submit and lock this month? Only a director can unlock it.')) return;
+      { const p = d.key.split(':'), u = p[0] === 'act' ? unitById(p[1]) : null, mt = u ? regionActual(u.regionId, p[3]).meta[u.id] || {} : {}, miss = mt.missing || [];
+        if (!await askConfirm(`${miss.length ? `These lines are empty and will count as zero: ${miss.slice(0, 8).join(', ')}${miss.length > 8 ? ` and ${miss.length - 8} more` : ''}. ` : ''}Submit and lock this month? Only the admin can unlock it.`)) return; }
       await updRec(d.key, r => { r.v = r.v || {}; r.submitted = true; r.submittedAt = todayStr(); r.submittedBy = Store.session ? Store.session.user : ''; }, { v: {} }); toast('Month submitted and locked.'); return go();
     }
     case 'act-unlock': if (!await needApprove('Unlocking a submitted month needs the admin password.')) return; await updRec(d.key, r => { r.submitted = false; }); toast('Month unlocked.'); return go();
@@ -5933,12 +5981,12 @@ document.addEventListener('click', async e => {
       for (const u of unitsIn(d.rid)) { const x = Store.get('base:' + u.id); if (x && x.rc && d.id in x.rc) await updRec('base:' + u.id, b => { delete b.rc[d.id]; syncTotals(b); }); }
       return render(); }
     case 'cat-add': { const kind = d.kind || 'bakery', name = (($(kind === 'restaurant' ? '#ncr-name' : '#nc-name') || {}).value || '').trim(); if (!name) return toast('Type the category name first.'); await saveCfg(c => { c.cats.push({ id: (kind === 'restaurant' ? 'r' : 'c') + newId().slice(-6), name, section: '', kind, vatExempt: false, inputVat: 40 }); }); return go(); }
-    case 'cat-del': { const k = CFG().cats[+d.i]; if (CFG().units.some(u => u.cats.includes(k.id))) return toast('Remove it from every branch first (Group structure).'); await saveCfg(c => { c.cats.splice(+d.i, 1); }); return go(); }
+    case 'cat-del': { const k = CFG().cats[+d.i]; if (CFG().units.some(u => u.cats.includes(k.id))) return toast('Remove it from every branch first (Group structure).'); if (!await askConfirm(`Delete the category ${k.name}? ${catUse(k.id) ? `It has sales in ${catUse(k.id)}: those months keep them, under this name.` : 'It has no sales in any month.'}`)) return; await saveCfg(c => { c.gone = { ...(c.gone || {}), [k.id]: k.name }; c.cats = c.cats.filter(x => x.id !== k.id); }); return go(); }
     case 'sec-add': { const name = ($('#ns-name').value || '').trim(); if (!name) return toast('Type the name first.'); await saveCfg(c => { c.sections.push({ id: 's' + newId().slice(-6), name, cats: [] }); }); return go(); }
-    case 'sec-del': { const s = CFG().sections[+d.i], users = CFG().units.filter(u => ((Store.get('base:' + u.id) || {}).prod || {})[s.id]); if (users.length) return toast(`${users.map(u => u.name).join(', ')} still run${users.length === 1 ? 's' : ''} this type: remove it under Base figures first.`); if (!await askConfirm(`Delete the production unit type ${s.name}?`)) return; await saveCfg(c => { c.sections.splice(+d.i, 1); }); return go(); }
+    case 'sec-del': { const s = CFG().sections[+d.i], users = CFG().units.filter(u => ((Store.get('base:' + u.id) || {}).prod || {})[s.id]); if (users.length) return toast(`${users.map(u => u.name).join(', ')} still run${users.length === 1 ? 's' : ''} this type: remove it under Base figures first.`); if (!await askConfirm(`Delete the production unit type ${s.name}?`)) return; await saveCfg(c => { c.gone = { ...(c.gone || {}), [s.id]: s.name }; c.sections = c.sections.filter(x => x.id !== s.id); }); return go(); }
     case 'small-add': { if (!isBaseEd()) return toast(online() ? 'Base figures: operations head and super admin only.' : 'Unlock with the admin password first.'); await updRec('base:' + d.uid, b => { b.small = b.small || []; b.small.push({ id: newId().slice(-8), name: 'Small centre', type: (CFG().sections[0] || {}).id || '', cats: [], sen: 0, jun: 1, cost: 50000 }); }); return go(); }
     case 'small-del': { if (!isBaseEd()) return toast(online() ? 'Base figures: operations head and super admin only.' : 'Unlock with the admin password first.'); if (!await askConfirm('Remove this small centre?')) return; await updRec('base:' + d.uid, b => { (b.small || []).splice(+d.i, 1); }); return go(); }
-    case 'cats-confirm': { const sel = (ui.catEdit || {})[d.uid]; if (!sel) return; if (!isUnlocked()) return toast('Unlock with the admin password first.'); await saveCfg(c => { const u = c.units.find(x => x.id === d.uid); u.cats = c.cats.filter(k => sel.has(k.id)).map(k => k.id); }); delete ui.catEdit[d.uid]; ui.catOpen = null; toast('Categories saved.'); return go(); }
+    case 'cats-confirm': { const sel = (ui.catEdit || {})[d.uid]; if (!sel) return; if (!isUnlocked()) return toast('Unlock with the admin password first.'); { const lose = unitById(d.uid).cats.filter(c => !sel.has(c) && (num((baseOf(unitById(d.uid)).sales || {})[c]) || catUse(c, d.uid))); if (lose.length && !await askConfirm(`${lose.map(c => `${catById(c).name} (${money(num((baseOf(unitById(d.uid)).sales || {})[c]))} a month in today's figures)`).join(', ')}: taking ${lose.length === 1 ? 'it' : 'them'} off means future plans and budgets no longer include these sales. Months already entered keep them. Continue?`)) return; } await saveCfg(c => { const u = c.units.find(x => x.id === d.uid); u.cats = c.cats.filter(k => sel.has(k.id)).map(k => k.id); }); delete ui.catEdit[d.uid]; ui.catOpen = null; toast('Categories saved.'); return go(); }
     case 'cats-cancel': if (ui.catEdit) delete ui.catEdit[d.uid]; ui.catOpen = null; return go();
     case 'cats-open': ui.catOpen = ui.catOpen === d.uid ? null : d.uid; return go();
     case 'secs-confirm': { const m = ui.secEdit; if (!m) return; if (!isUnlocked()) return toast('Unlock with the admin password first.'); await saveCfg(c => { c.cats.forEach(k => { if ((k.kind || 'bakery') === 'bakery') k.section = m[k.id] || ''; }); }); ui.secEdit = null; toast('Production units saved.'); return go(); }
@@ -6208,7 +6256,7 @@ document.addEventListener('change', async e => {
       try { const j = JSON.parse(await f.text()); if (!j.data || !j.data.config) throw new Error('That file is not a planner backup.'); const sal = j.app !== 'legendary-planner';
         const data = legFromBackup(j); if (!await askConfirm(sal ? `Replace everything here with Legendary Bakers from the Salgado backup of ${fmtDate((j.at || '').slice(0, 10))}? The two passwords stay.` : `Replace all data with the Legendary backup from ${fmtDate((j.at || '').slice(0, 10))}?`)) return;
         if (sal) { data.config.pinHash = CFG().pinHash; data.config.opsHash = CFG().opsHash; }
-        await Store.replaceAll(data); await ensureConfig(); ui.scope = { kind: 'group' }; toast(sal ? 'Legendary Bakers loaded from the Salgado backup.' : 'Backup restored.'); render(); }
+        const ok = await Store.replaceAll(data); Undo.clear(); if (!ok) { await askConfirm('The connection dropped, so the backup was NOT fully loaded. Check the internet, reload this page and load the same file again.'); return location.reload(); } await ensureConfig(); ui.scope = { kind: 'group' }; toast(sal ? 'Legendary Bakers loaded from the Salgado backup.' : 'Backup restored.'); render(); }
       catch (err) { toast(err.message || 'That file is not a planner backup.'); }
       return;
     }
