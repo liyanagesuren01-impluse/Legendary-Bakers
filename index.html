@@ -1084,7 +1084,10 @@ function planInputs(u, ym) {
     }
     for (const k of BASE_LINES) { o.adj[k] = isNum((p.adj || {})[k]) ? +p.adj[k] : prevPI ? prevPI.adj[k] : 0; if (isNum((p.adj || {})[k])) o.ovr['adj.' + k] = true; }
     // Fixed costs in rupees a month, carried forward until changed with a lever.
-    o.fix = {}; for (const k of FIX_LINES) { o.fix[k] = isNum((p.fix || {})[k]) ? +p.fix[k] : prevPI ? prevPI.fix[k] : num(b[k]); if (isNum((p.fix || {})[k])) o.ovr['fix.' + k] = true; }
+    // A planner change to a fixed cost is kept as a difference from the base figure (fixD), carried forward, so later changes to the
+    // base figures always come through. Older records hold a rupee amount (fix): read as that amount less today's base.
+    o.fix = {}; o.fixD = {}; for (const k of FIX_LINES) { const D = (p.fixD || {})[k], A = (p.fix || {})[k];
+      o.fixD[k] = isNum(D) ? +D : isNum(A) ? +A - num(b[k]) : prevPI ? prevPI.fixD[k] : 0; o.fix[k] = Math.max(0, num(b[k]) + o.fixD[k]); if (isNum(D) || isNum(A)) o.ovr['fix.' + k] = true; }
     o.xoN = String(p.xoN || '').trim() ? p.xoN : prevPI ? prevPI.xoN : b.xoN; // the description of the extra cost line
     // Branch manager pay (and a restaurant's regional manager pay) in rupees a month, carried forward.
     for (const k of ['bm', 'rmSal']) { o[k + 'Rs'] = isNum((p.pay || {})[k]) ? +p.pay[k] : prevPI ? prevPI[k + 'Rs'] : num(b[k]); if (isNum((p.pay || {})[k])) o.ovr['pay.' + k] = true; }
@@ -1115,7 +1118,8 @@ function regionPlanInputs(rid, ym) {
     const i = monthDiff(CFG().plan.start, ym), p = planRegRec(rid)[ym] || {}, prev = i > 0 ? regionPlanInputs(rid, ymAdd(ym, -1)) : null, o = { adj: {}, ovr: {} };
     REG_LINES.forEach(k => { o.adj[k] = isNum((p.adj || {})[k]) ? +p.adj[k] : prev ? prev.adj[k] : 0; if (isNum((p.adj || {})[k])) o.ovr[k] = true; });
     // Regional costs: fixed rupees for the whole region; re-shared when branches open, changed only with the levers.
-    const br = baseRegion(rid); o.fix = {}; FIX_REG.forEach(k => { o.fix[k] = isNum((p.fix || {})[k]) ? +p.fix[k] : prev ? prev.fix[k] : br[k]; if (isNum((p.fix || {})[k])) o.ovr['fix.' + k] = true; });
+    const br = baseRegion(rid); o.fix = {}; o.fixD = {}; FIX_REG.forEach(k => { const D = (p.fixD || {})[k], A = (p.fix || {})[k]; // as for branches: a difference from the base
+      o.fixD[k] = isNum(D) ? +D : isNum(A) ? +A - num(br[k]) : prev ? prev.fixD[k] : 0; o.fix[k] = Math.max(0, num(br[k]) + o.fixD[k]); if (isNum(D) || isNum(A)) o.ovr['fix.' + k] = true; });
     o.rmSalRs = isNum((p.pay || {}).rmSal) ? +p.pay.rmSal : prev ? prev.rmSalRs : baseRegion(rid).rmSal; // regional manager pay, Rs a month for the region
     o.alloc = prev ? JSON.parse(JSON.stringify(prev.alloc || {})) : {}; // typed regional cost amounts per branch, carried on
     for (const [uid, x] of Object.entries(p.alloc || {})) for (const [k, v] of Object.entries(x || {})) { o.alloc[uid] = o.alloc[uid] || {}; if (isNum(v)) { o.alloc[uid][k] = +v; o.ovr['alloc.' + uid + '.' + k] = true; } else delete o.alloc[uid][k]; }
@@ -1217,7 +1221,7 @@ const actualRegion = (rid, ym) => resolveActual('actR:' + rid, ym);
 // branch expenses, finance cost, capex) are taken from the budget (or plan) for that month until the month is entered.
 // A branch with empty lines is "incomplete": shown on its own, but left out of totals, comparisons and rankings. Submitting a month
 // finishes it: lines still empty (or added to the set-up later) count as zero and are named in the notice.
-const hasFin = u => num(baseOf(u).fin) > 0 || Object.values(planRec(u)).some(p => num((p.fix || {}).fin) > 0);
+const hasFin = u => num(baseOf(u).fin) > 0 || Object.values(planRec(u)).some(p => num((p.fix || {}).fin) > 0 || num((p.fixD || {}).fin) > 0);
 const VAR_LINES = ['wastage', 'gaspack'];
 // Categories with amounts in a month's actuals that the branch no longer has (taken off its list, or deleted, after the month was entered).
 const droppedCats = (u, v) => { const now = new Set(costCats(u)), has = x => isNum(x) && +x !== 0; return [...new Set(['sales', 'rm', 'tr'].flatMap(f => Object.entries((v || {})[f] || {}).filter(([c, x]) => c[0] !== '_' && !now.has(c) && has(x)).map(([c]) => c)))]; };
@@ -6112,10 +6116,11 @@ async function stepAction(d, delta) {
 // Fixed costs: rupees a month, carried into later months.
 async function setFix(u, ym, k, v) {
   v = Math.max(0, Math.round(v)); const before = planInputs(u, ym).fix[k];
-  await updPlan(u, ym, p => { p.fix = p.fix || {}; p.fix[k] = v; });
+  const d = v - num(baseOf(u)[k]); // saved as the difference from the base figure
+  await updPlan(u, ym, p => { p.fixD = p.fixD || {}; p.fixD[k] = d; if (p.fix) { delete p.fix[k]; if (!Object.keys(p.fix).length) delete p.fix; } });
   await logChange(u, ym, 'fix.' + k, lineLabel(k).replace('of which ', ''), money(before), money(v)); render();
 }
-async function setRegFix(rid, ym, k, v) { v = Math.max(0, Math.round(v)); await updRec('planR:' + rid, r => { r.m = r.m || {}; r.m[ym] = r.m[ym] || {}; r.m[ym].fix = { ...(r.m[ym].fix || {}), [k]: v }; }, { m: {} }); render(); }
+async function setRegFix(rid, ym, k, v) { v = Math.max(0, Math.round(v)); await updRec('planR:' + rid, r => { r.m = r.m || {}; r.m[ym] = r.m[ym] || {}; r.m[ym].fixD = { ...(r.m[ym].fixD || {}), [k]: v - num(baseRegion(rid)[k]) }; if (r.m[ym].fix) { delete r.m[ym].fix[k]; if (!Object.keys(r.m[ym].fix).length) delete r.m[ym].fix; } }, { m: {} }); render(); }
 // Selling price / raw material inflation for a region, set in one month and carried on by the following months.
 async function setPriceInfl(rid, ym, kind, k, v) {
   v = Math.round(v * 10) / 10; if (v < -50 || v > 100) { toast('A price or inflation change has to be between −50% and +100%.'); return render(); }
