@@ -124,6 +124,7 @@ td.l, th.l { text-align: left; }
 td input.num, td input.txt, td select { width: 100%; min-width: 80px; }
 input.num, input.txt, select, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--surface); }
 input.num { text-align: right; }
+.lt { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 12px; white-space: nowrap; background: var(--surface-2); color: var(--muted); } .lt.chg { background: var(--warn-soft); color: var(--warn); } .lt.own { background: var(--good-soft); color: var(--good); }
 input.ovr { background: var(--warn-soft); border-color: var(--warn); }
 input:disabled, select:disabled { background: var(--surface-2); color: var(--muted); }
 .cellpair { display: flex; gap: 4px; align-items: center; }
@@ -2654,7 +2655,9 @@ VIEWS.staffeff = {
 // =====================================================================
 // Raw materials tracker and price comparison
 // Lists (Settings) are kept in rmt:cfg and pc:cfg. Average purchase prices: rmt:p:<branch>:<month>, entered with the month's
-// actuals. Registered-supplier quotes: rmt:q:<month>, one per raw material for the whole group (head office accountants).
+// actuals. Registered-supplier quotes: rmt:q:<month>, one per raw material for all bakeries / restaurants (head office accountants);
+// a branch's own quote is kept in the same record under <item>@<branch>.
+// A list has the group's items (kind: bakery or restaurant) and, per branch, what differs there: by[<branch>] = { hide: [item ids], items: [own items] }.
 // Selling prices: pc:p:<branch> { m: { month: { product: price } } }, carried on to later months until changed.
 // The actuals question on price changes: pc:chk:<branch>:<month> { adj: 'y'|'n', done: 'y'|'n' }.
 // =====================================================================
@@ -2664,10 +2667,17 @@ const fmtPrice = v => isNum(v) && v !== '' ? (+v).toLocaleString('en-US', { maxi
 const last12 = ym => Array.from({ length: 12 }, (_, i) => ymAdd(ym, i - 11));
 const rmtItems = kind => ((Store.get('rmt:cfg') || {}).items || []).filter(x => !kind || x.kind === kind);
 const pcItems = kind => ((Store.get('pc:cfg') || {}).items || []).filter(x => !kind || x.kind === kind);
+// What a branch uses: its group's items without the ones hidden there, then its own.
+const listBy = (w, uid) => ((Store.get(w + ':cfg') || {}).by || {})[uid] || {};
+const listHidden = (w, uid, id) => (listBy(w, uid).hide || []).includes(id);
+const listOwn = (w, u) => (listBy(w, u.id).items || []).map(x => ({ ...x, kind: unitKind(u), own: true }));
+const unitItems = (w, u) => [...(w === 'rmt' ? rmtItems : pcItems)(unitKind(u)).filter(x => !listHidden(w, u.id, x.id)), ...listOwn(w, u)];
+const listEmpty = w => !(w === 'rmt' ? rmtItems() : pcItems()).length && !CFG().units.some(u => listOwn(w, u).length);
 const listCan = () => online() ? isOps() : isUnlocked();                       // the lists: super admin, directors, operations head (Legendary: admin)
 const quoteCan = () => online() ? ['director', 'ops', 'exec', 'accountant'].includes(myRole()) : true;
 const rmtPrice = (uid, ym, id) => { const v = (Store.get(`rmt:p:${uid}:${ym}`) || {})[id]; return isNum(v) ? +v : null; };
-const rmtQuote = (ym, id) => (Store.get('rmt:q:' + ym) || {})[id] || null;
+const rmtOwnQuote = (ym, id, uid) => (Store.get('rmt:q:' + ym) || {})[id + '@' + uid] || null;
+const rmtQuote = (ym, id, uid) => (uid && rmtOwnQuote(ym, id, uid)) || (Store.get('rmt:q:' + ym) || {})[id] || null;
 // Selling price in a month: the latest price set in that month or before.
 function pcPrice(uid, ym, id) {
   const m = (Store.get('pc:p:' + uid) || {}).m || {};
@@ -2676,45 +2686,79 @@ function pcPrice(uid, ym, id) {
 }
 const pcChk = (uid, ym) => Store.get(`pc:chk:${uid}:${ym}`) || {};
 const subSeg = (key, opts) => `<div style="margin-top:10px">${opts.map(([id, l]) => `<button class="btn${(ui[key] || opts[0][0]) === id ? ' primary' : ''}" style="width:100%;text-align:left;margin-bottom:6px" data-act="subview" data-k="${key}" data-v="${id}">${l}</button>`).join('')}</div>`;
-// The settings table of a list (raw materials or products): name, unit / size, bakery or restaurant.
+// The settings of a list (raw materials or products). Group chosen: the list for all bakeries / restaurants; a branch chosen: what differs there.
+const KIND_ALL = { bakery: 'all bakeries', restaurant: 'all restaurants' };
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const listTag = (t, c) => `<span class="lt ${c}">${t}</span>`;
 function listSettings(which) {
-  const items = which === 'rmt' ? rmtItems() : pcItems(), can = listCan(), dis = can ? '' : 'disabled';
-  const sec = ([kind, lab]) => { const L = items.filter(x => x.kind === kind);
-    return `<h3 style="margin:12px 0 4px">${lab}</h3>${L.length ? `<div class="tw"><table class="zebra"><thead><tr><th class="l">${which === 'rmt' ? 'Raw material' : 'Product'}</th><th class="l">${which === 'rmt' ? 'Unit (price per…)' : 'Size / unit'}</th><th></th></tr></thead><tbody>
-      ${L.map(x => `<tr><td class="l"><input class="txt" id="ls-${which}-${x.id}-n" data-ch="list-f" data-w="${which}" data-id="${x.id}" data-f="name" value="${esc(x.name || '')}" ${dis} style="min-width:240px"></td>
-        <td class="l"><input class="txt" id="ls-${which}-${x.id}-u" data-ch="list-f" data-w="${which}" data-id="${x.id}" data-f="unit" value="${esc(x.unit || '')}" placeholder="${which === 'rmt' ? 'kg' : 'each'}" ${dis} style="max-width:140px"></td>
-        <td><button class="btn sm" data-act="list-up" data-w="${which}" data-id="${x.id}" ${dis} title="Move up">↑</button> <button class="btn sm danger" data-act="list-del" data-w="${which}" data-id="${x.id}" ${dis}>Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">None yet.</p>'}
-      <div class="btns" style="margin-top:6px"><button class="btn sm" data-act="list-add" data-w="${which}" data-kind="${kind}" ${dis}>+ Add ${which === 'rmt' ? 'a raw material' : 'a product'} for ${lab.toLowerCase()}</button></div>`; };
-  return `<div class="card"><h2>${which === 'rmt' ? 'Raw materials to monitor' : 'Products to compare'}</h2>
-    <p class="note">${which === 'rmt' ? 'Bakeries enter the prices of the bakery list, restaurants of the restaurant list, each month with their actuals.' : 'Bakeries show the bakery list, restaurants the restaurant list. Removing an item hides it; the prices already entered are kept.'}${can ? '' : ' Only the super admin, directors and the operations head change this list.'}</p>
-    ${PKINDS.map(sec).join('')}</div>`;
+  const sc = ui.scope, rmt = which === 'rmt', ym = ui.ym, can = listCan();
+  const who = can ? '' : ' Only the super admin, directors and the operations head change this list.', word = rmt ? 'raw material' : 'product';
+  const head = last => `<thead><tr><th class="l">${rmt ? 'Raw material' : 'Product'}</th><th class="l">${rmt ? '<span title="The price is for one of these">Unit</span>' : 'Size / unit'}</th>${rmt ? `<th>Supplier quote · ${monthLabel(ym)}</th><th class="l">Supplier</th>` : ''}<th class="l">${last}</th><th></th></tr></thead>`;
+  const box = (x, uid, dis) => { const at = `data-ch="list-f" data-w="${which}" data-id="${x.id}"${uid ? ` data-uid="${uid}"` : ''}`;
+    return `<td class="l"><input class="txt" id="ls-${which}-${x.id}-n" ${at} data-f="name" value="${esc(x.name || '')}" ${dis} style="min-width:${uid ? 130 : 180}px"></td><td class="l"><input class="txt" id="ls-${which}-${x.id}-u" ${at} data-f="unit" value="${esc(x.unit || '')}" placeholder="${rmt ? 'kg' : 'each'}" ${dis} style="max-width:80px"></td>`; };
+  const name = x => `<td class="l">${esc(x.name || '(no name yet)')}</td><td class="l">${esc(x.unit || '')}</td>`;
+  if (sc.kind === 'unit') {
+    const u = unitById(sc.id), kind = unitKind(u), dis = can ? '' : 'disabled', all = (rmt ? rmtItems : pcItems)(kind), hid = all.filter(x => listHidden(which, u.id, x.id)), L = unitItems(which, u);
+    const at = x => `data-w="${which}" data-id="${x.id}" data-uid="${u.id}"`;
+    const row = x => { const o = rmt && !x.own ? rmtOwnQuote(ym, x.id, u.id) : null, g = o ? rmtQuote(ym, x.id) || {} : {};
+      return `<tr>${x.own ? box(x, u.id, dis) : name(x)}${rmt ? quoteCells(ym, x, u.id) : ''}
+        <td class="l">${x.own ? listTag('Only here', 'own') : o ? `${listTag('Changed here', 'chg')}<br><span class="note" style="white-space:nowrap">group: ${isNum(g.price) ? fmtPrice(g.price) : 'no quote'}${g.supplier ? ', ' + esc(g.supplier) : ''}</span>` : listTag(cap(KIND_ALL[kind]), 'all')}</td>
+        <td>${o ? `<button class="btn sm" data-act="list-back" ${at(x)} data-ym="${ym}" ${quoteCan() ? '' : 'disabled'} style="margin-bottom:4px">Back to group</button><br>` : ''}${x.own ? `<button class="btn sm danger" data-act="list-del" ${at(x)} ${dis}>Remove</button>` : `<button class="btn sm" data-act="list-hide" ${at(x)} ${dis}>Hide here</button>`}</td></tr>`; };
+    return `<div class="card"><h2>${rmt ? 'Raw materials' : 'Products'} for ${esc(u.name)}</h2><p class="note">Starts from the list for ${KIND_ALL[kind]}. What you change here stays here; no other branch is touched.${who}</p>
+      ${L.length ? `<div class="tw"><table class="zebra">${head('Comes from')}<tbody>${L.map(row).join('')}</tbody></table></div>` : '<p class="note">None yet.</p>'}
+      <div class="btns" style="margin-top:6px"><button class="btn sm" data-act="list-add" data-w="${which}" data-uid="${u.id}" ${dis}>+ Add a ${word} for this branch only</button></div>
+      ${hid.length ? `<h3 style="margin:14px 0 4px">Hidden here</h3><p class="note">Prices already entered are kept.</p><div class="list">${hid.map(x => `<div style="margin:4px 0">${esc(x.name || '(no name yet)')} <button class="btn sm" style="margin-left:8px" data-act="list-show" ${at(x)} ${dis}>Show again</button></div>`).join('')}</div>` : ''}</div>`;
+  }
+  const reg = sc.kind === 'region', dis = can && !reg ? '' : 'disabled';
+  const kinds = PKINDS.filter(([k]) => reg ? k === (isRestRegion(sc.id) ? 'restaurant' : 'bakery') : !sc.id || k === (sc.id === 'rest' ? 'restaurant' : 'bakery'));
+  const diff = (x, kind) => { const us = CFG().units.filter(u => unitKind(u) === kind && u.type !== 'franchise'), h = us.filter(u => listHidden(which, u.id, x.id)), q = rmt ? us.filter(u => !h.includes(u) && rmtOwnQuote(ym, x.id, u.id)) : [], nm = l => esc(l.map(u => u.name).join(', '));
+    return [h.length ? `<span title="${nm(h)}">hidden at ${h.length}</span>` : '', q.length ? `<span title="${nm(q)}">own quote at ${q.length}</span>` : ''].filter(Boolean).join(' · ') || 'no branch'; };
+  return kinds.map(([kind]) => { const L = (rmt ? rmtItems : pcItems)(kind), at = x => `data-w="${which}" data-id="${x.id}"`;
+    return `<div class="card"><h2>${rmt ? 'Raw materials' : 'Products'} for ${KIND_ALL[kind]}</h2>
+      <p class="note">${reg ? `To change this list choose the group at the top, or one branch to change it for that branch only.` : `This list goes to ${KIND_ALL[kind]}. Choose one branch at the top to change the list for that branch only. Removing an item hides it; the prices already entered are kept.`}${who}</p>
+      ${L.length ? `<div class="tw"><table class="zebra">${head('Changed by')}<tbody>${L.map(x => `<tr>${reg ? name(x) : box(x, '', dis)}${rmt ? quoteCells(ym, x, null, reg) : ''}<td class="l note">${diff(x, kind)}</td>
+        <td>${reg ? '' : `<button class="btn sm" data-act="list-up" ${at(x)} ${dis} title="Move up">↑</button> <button class="btn sm danger" data-act="list-del" ${at(x)} ${dis}>Remove</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">None yet.</p>'}
+      ${reg ? '' : `<div class="btns" style="margin-top:6px"><button class="btn sm" data-act="list-add" data-w="${which}" data-kind="${kind}" ${dis}>+ Add a ${word} for ${KIND_ALL[kind]}</button></div>`}</div>`; }).join('');
 }
-async function listEdit(which, fn) { await updRec(which + ':cfg', r => { r.items = r.items || []; fn(r.items); }, { items: [] }); render(); }
+// Changes the group's list, or (branch given) that branch's part of it.
+async function listEdit(which, fn, uid) { await updRec(which + ':cfg', r => { r.items = r.items || []; if (!uid) return fn(r.items, r); r.by = r.by || {}; const b = r.by[uid] = r.by[uid] || {}; b.items = b.items || []; b.hide = b.hide || []; fn(b.items, b); }, { items: [] }); render(); }
 
 // ---------- Raw materials tracker ----------
 function rmtDiff(v, q) { if (v == null || !q || !isNum(q.price) || !+q.price) return ''; const d = v / q.price - 1; return Math.abs(d) < 0.0005 ? '' : ` <span class="note ${d > 0 ? 'neg' : 'okv'}" title="Against the registered supplier's quote">${d > 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(1)}%</span>`; }
-const quoteCells = (ym, x) => { const q = rmtQuote(ym, x.id) || {}, dis = quoteCan() ? '' : 'disabled';
-  return `<td><input class="num" id="rq-${ym}-${x.id}" data-ch="rmt-q" data-ym="${ym}" data-id="${x.id}" data-f="price" value="${isNum(q.price) ? q.price : ''}" ${dis} style="max-width:100px"></td><td class="l"><input class="txt" id="rqs-${ym}-${x.id}" data-ch="rmt-q" data-ym="${ym}" data-id="${x.id}" data-f="supplier" value="${esc(q.supplier || '')}" placeholder="registered supplier" ${dis} style="min-width:150px"></td>`; };
+const quoteCells = (ym, x, uid, ro) => { const q = rmtQuote(ym, x.id, uid) || {}, own = uid && !x.own && rmtOwnQuote(ym, x.id, uid) ? ' ovr' : '', dis = quoteCan() ? '' : 'disabled', k = `${ym}-${x.id}${uid ? '-' + uid : ''}`, at = `data-ch="rmt-q" data-ym="${ym}" data-id="${x.id}"${uid ? ` data-uid="${uid}"` : ''}`;
+  if (ro) return `<td>${isNum(q.price) ? fmtPrice(q.price) : '<span class="note">—</span>'}</td><td class="l">${esc(q.supplier || '')}</td>`;
+  return `<td><input class="num${own}" id="rq-${k}" ${at} data-f="price" value="${isNum(q.price) ? q.price : ''}" ${dis} style="max-width:100px"></td><td class="l"><input class="txt${own}" id="rqs-${k}" ${at} data-f="supplier" value="${esc(q.supplier || '')}" placeholder="registered supplier" ${dis} style="min-width:130px"></td>`; };
+// A quote is one supplier's price: a new supplier at a branch starts without a price; the same quote as the group's is no longer "changed".
+function quoteSet(r, d, v) {
+  const by = { by: (Store.session && Store.session.user) || '', at: new Date().toISOString() }, put = x => { if (d.f === 'price') { if (v === '') delete x.price; else x.price = num(v); } else x.supplier = v; };
+  if (!d.uid) { const x = r[d.id] = { ...(r[d.id] || {}) }; put(x); Object.assign(x, by); return; }
+  const k = d.id + '@' + d.uid, g = r[d.id] || {}, had = r[k], x = had ? { ...had } : { price: g.price, supplier: g.supplier };
+  if (!had && d.f === 'supplier' && v !== (g.supplier || '')) delete x.price;
+  put(x); const sameSup = (x.supplier || '') === (g.supplier || '');
+  if (sameSup && (!isNum(x.price) || +x.price === +g.price)) { delete r[k]; return; }
+  if (!isNum(x.price)) delete x.price; if (!x.supplier) delete x.supplier;
+  if (isNum(x.price) || x.supplier) r[k] = { ...x, ...by }; else delete r[k];
+}
 VIEWS.rmt = {
   levers() {
     return `<h2>Raw materials</h2><p class="note">${esc(scopeName(ui.scope))} · ${monthLabel(ui.ym)}</p>${subSeg('rmtView', [['prices', 'Average purchase prices'], ['settings', 'Settings']])}
-      <p class="note" style="margin-top:10px">Each branch enters its average purchase price for the month with its actuals (Actuals tab, below the month's figures). Head office accountants enter one registered supplier's quote per raw material each month, for comparison and audit. Red = paid more than the quote.</p>`;
+      <p class="note" style="margin-top:10px">Each branch enters its average purchase price for the month with its actuals (Actuals tab, below the month's figures). Head office accountants enter one registered supplier's quote per raw material each month, for comparison and audit. Red = paid more than the quote. Settings holds the list: choose the bakers or the restaurants group for the common list, or one branch to change it there only.</p>`;
   },
   main() {
     if ((ui.rmtView || 'prices') === 'settings') return listSettings('rmt');
     const sc = ui.scope, ym = ui.ym;
-    if (!rmtItems().length) return '<div class="card"><h2>Raw materials</h2><p class="note">No raw materials to monitor yet: add them under Settings (on the left).</p></div>';
+    if (listEmpty('rmt')) return '<div class="card"><h2>Raw materials</h2><p class="note">No raw materials to monitor yet: add them under Settings (on the left).</p></div>';
     if (sc.kind === 'unit') {
-      const u = unitById(sc.id), L = rmtItems(unitKind(u)), ms = last12(ym);
+      const u = unitById(sc.id), L = unitItems('rmt', u), ms = last12(ym);
       if (!L.length) return `<div class="card"><p class="note">No ${unitKind(u)} raw materials in the list yet.</p></div>`;
       return `<div class="card"><h2>Average purchase prices · ${esc(u.name)}</h2><p class="note">Rs per unit, as entered with each month's actuals. The quote columns are for ${monthLabel(ym)}.</p>
         <div class="tw"><table class="zebra"><thead><tr><th class="l">Raw material</th>${ms.map(m => `<th>${monthLabel(m)}</th>`).join('')}<th>Supplier quote · ${monthLabel(ym)}</th><th class="l">Supplier</th></tr></thead><tbody>
-        ${L.map(x => `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">/ ${esc(x.unit)}</span>` : ''}</td>${ms.map(m => { const v = rmtPrice(u.id, m, x.id); return `<td>${v == null ? '<span class="note">—</span>' : fmtPrice(v) + (m === ym ? rmtDiff(v, rmtQuote(ym, x.id)) : '')}</td>`; }).join('')}${quoteCells(ym, x)}</tr>`).join('')}</tbody></table></div></div>`;
+        ${L.map(x => `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">/ ${esc(x.unit)}</span>` : ''}</td>${ms.map(m => { const v = rmtPrice(u.id, m, x.id); return `<td>${v == null ? '<span class="note">—</span>' : fmtPrice(v) + (m === ym ? rmtDiff(v, rmtQuote(ym, x.id, u.id)) : '')}</td>`; }).join('')}${quoteCells(ym, x, u.id)}</tr>`).join('')}</tbody></table></div></div>`;
     }
     const us = scopeUnits(sc).filter(u => openIn(u, ym) && u.type !== 'franchise');
-    const sec = ([kind, lab]) => { const bs = us.filter(u => unitKind(u) === kind), L = rmtItems(kind); if (!bs.length || !L.length) return '';
-      const rows = L.map(x => { const vs = bs.map(u => rmtPrice(u.id, ym, x.id)), got = vs.filter(v => v != null), q = rmtQuote(ym, x.id), lo = got.length ? Math.min(...got) : null, hi = got.length ? Math.max(...got) : null;
-        return `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">/ ${esc(x.unit)}</span>` : ''}</td>${quoteCells(ym, x)}${vs.map(v => `<td>${v == null ? '<span class="note">—</span>' : `<span class="${got.length > 1 && v === lo ? 'okv' : ''}">${fmtPrice(v)}</span>` + rmtDiff(v, q)}</td>`).join('')}
+    const sec = ([kind, lab]) => { const bs = us.filter(u => unitKind(u) === kind), L = [...rmtItems(kind), ...bs.flatMap(u => listOwn('rmt', u).map(x => ({ ...x, at: u })))]; if (!bs.length || !L.length) return '';
+      const rows = L.map(x => { const use = bs.map(u => x.at ? x.at === u : !listHidden('rmt', u.id, x.id)), vs = bs.map((u, i) => use[i] ? rmtPrice(u.id, ym, x.id) : null), got = vs.filter(v => v != null), lo = got.length ? Math.min(...got) : null, hi = got.length ? Math.max(...got) : null;
+        return `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">/ ${esc(x.unit)}</span>` : ''}${x.at ? ' ' + listTag('Only ' + esc(x.at.name), 'own') : ''}</td>${quoteCells(ym, x, x.at && x.at.id, sc.kind === 'region' && !x.at)}${vs.map((v, i) => `<td>${!use[i] ? '<span class="note" title="Not in this branch\'s list"></span>' : v == null ? '<span class="note">—</span>' : `<span class="${got.length > 1 && v === lo ? 'okv' : ''}">${fmtPrice(v)}</span>` + rmtDiff(v, rmtQuote(ym, x.id, bs[i].id))}</td>`).join('')}
           <td><b>${got.length ? fmtPrice(sum(got) / got.length) : '—'}</b></td><td>${got.length > 1 ? fmtPrice(hi - lo) : '—'}</td></tr>`; }).join('');
       return `<h3 style="margin:12px 0 4px">${lab}</h3><div class="tw"><table class="zebra"><thead><tr><th class="l">Raw material</th><th>Supplier quote</th><th class="l">Supplier</th>${bs.map(u => `<th>${esc(u.name)}</th>`).join('')}<th>Average</th><th>Highest − lowest</th></tr></thead><tbody>${rows}</tbody></table></div>`; };
     const body = PKINDS.map(sec).join('');
@@ -2732,7 +2776,7 @@ function actPriceView(sc, ym, av) {
 }
 // Actuals › Selling prices: this month's prices for the branch (each carries on from last month until changed).
 function pcEntryCard(u, ym) {
-  const L = pcItems(unitKind(u)); if (!L.length) return `<div class="card"><h2>Selling prices</h2><p class="note">No ${unitKind(u)} products in the list yet: add them under Price comparison › Settings.</p></div>`;
+  const L = unitItems('pc', u); if (!L.length) return `<div class="card"><h2>Selling prices</h2><p class="note">No ${unitKind(u)} products in the list yet: add them under Price comparison › Settings.</p></div>`;
   const dis = can.actuals() ? '' : 'disabled', rec = ((Store.get('pc:p:' + u.id) || {}).m || {})[ym] || {}, prev = ymAdd(ym, -1);
   return `<div class="card"><header><h2>Selling prices · ${esc(u.name)} · ${monthLabel(ym)}</h2><span class="note">Grey = last month's price, carried on. Type a price only where it changed this month; it carries on to the next months. Shown in the Price comparison tab.</span></header>
     <div class="tw"><table class="zebra"><thead><tr><th class="l">Product</th><th>Last month (Rs)</th><th>This month (Rs)</th></tr></thead><tbody>
@@ -2741,11 +2785,11 @@ function pcEntryCard(u, ym) {
 }
 // In the Actuals tab, after the month's figures: the branch's average purchase prices.
 function rmtEntryCard(u, ym) {
-  const L = rmtItems(unitKind(u)); if (!L.length) return '';
+  const L = unitItems('rmt', u); if (!L.length) return '';
   const dis = can.actuals() ? '' : 'disabled', prev = ymAdd(ym, -1);
   return `<div class="card"><header><h2>Average purchase prices · ${esc(u.name)} · ${monthLabel(ym)}</h2><span class="note">Enter after the month's figures: the average price paid this month (Rs per unit). Shown in the Raw materials tab.</span></header>
     <div class="tw"><table class="zebra"><thead><tr><th class="l">Raw material</th><th>This month (Rs)</th><th>Last month</th><th>Supplier quote</th></tr></thead><tbody>
-    ${L.map(x => { const v = rmtPrice(u.id, ym, x.id), p = rmtPrice(u.id, prev, x.id), q = rmtQuote(ym, x.id);
+    ${L.map(x => { const v = rmtPrice(u.id, ym, x.id), p = rmtPrice(u.id, prev, x.id), q = rmtQuote(ym, x.id, u.id);
       return `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">/ ${esc(x.unit)}</span>` : ''}</td><td><input class="num" id="rp-${u.id}-${x.id}" data-ch="rmt-p" data-uid="${u.id}" data-ym="${ym}" data-id="${x.id}" value="${v == null ? '' : v}" placeholder="${p == null ? '' : p}" ${dis} style="max-width:110px">${rmtDiff(v, q)}</td><td>${p == null ? '—' : fmtPrice(p)}</td><td>${q && isNum(q.price) ? fmtPrice(q.price) + (q.supplier ? ` <span class="note">${esc(q.supplier)}</span>` : '') : '<span class="note">not entered</span>'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
 
@@ -2753,14 +2797,14 @@ function rmtEntryCard(u, ym) {
 VIEWS.pcmp = {
   levers() {
     return `<h2>Price comparison</h2><p class="note">${esc(scopeName(ui.scope))} · ${monthLabel(ui.ym)}</p>${subSeg('pcView', [['prices', 'Selling prices'], ['settings', 'Settings']])}
-      <p class="note" style="margin-top:10px">Each month starts with the previous month's prices. When a price changes, type the new price in that month's column (branch chosen); it carries on until changed again. Choose the group or a region to compare branches for a month.</p>`;
+      <p class="note" style="margin-top:10px">Each month starts with the previous month's prices. When a price changes, type the new price in that month's column (branch chosen); it carries on until changed again. Choose the group or a region to compare branches for a month. Settings holds the list: choose the bakers or the restaurants group for the common list, or one branch to change it there only.</p>`;
   },
   main() {
     if ((ui.pcView || 'prices') === 'settings') return listSettings('pc');
     const sc = ui.scope, ym = ui.ym;
-    if (!pcItems().length) return '<div class="card"><h2>Price comparison</h2><p class="note">No products yet: add them under Settings (on the left).</p></div>';
+    if (listEmpty('pc')) return '<div class="card"><h2>Price comparison</h2><p class="note">No products yet: add them under Settings (on the left).</p></div>';
     if (sc.kind === 'unit') {
-      const u = unitById(sc.id), L = pcItems(unitKind(u)), ms = last12(ym), dis = can.actuals() ? '' : 'disabled', chk = pcChk(u.id, ym), rec = (Store.get('pc:p:' + u.id) || {}).m || {};
+      const u = unitById(sc.id), L = unitItems('pc', u), ms = last12(ym), dis = can.actuals() ? '' : 'disabled', chk = pcChk(u.id, ym), rec = (Store.get('pc:p:' + u.id) || {}).m || {};
       if (!L.length) return `<div class="card"><p class="note">No ${unitKind(u)} products in the list yet.</p></div>`;
       const cell = (x, m) => { const set = rec[m] && isNum(rec[m][x.id]), p = pcPrice(u.id, m, x.id), prv = pcPrice(u.id, ymAdd(m, -1), x.id);
         return `<td><input class="num${set && prv && prv.v !== +rec[m][x.id] ? ' ovr' : ''}" id="pp-${u.id}-${x.id}-${m}" data-ch="pc-p" data-uid="${u.id}" data-ym="${m}" data-id="${x.id}" value="${set ? rec[m][x.id] : ''}" placeholder="${p ? fmtPrice(p.v) : ''}" title="${set ? 'Price set in ' + monthLabel(m) + ' (clear the box to carry on the earlier price)' : p ? 'Carried on from ' + monthLabel(p.from) : 'No price yet'}" ${dis} style="max-width:90px"></td>`; };
@@ -2769,9 +2813,9 @@ VIEWS.pcmp = {
         ${L.map(x => `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">${esc(x.unit)}</span>` : ''}</td>${ms.map(m => cell(x, m)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
     }
     const us = scopeUnits(sc).filter(u => openIn(u, ym) && u.type !== 'franchise');
-    const sec = ([kind, lab]) => { const bs = us.filter(u => unitKind(u) === kind), L = pcItems(kind); if (!bs.length || !L.length) return '';
-      const rows = L.map(x => { const vs = bs.map(u => pcPrice(u.id, ym, x.id)), got = vs.filter(Boolean).map(p => p.v), lo = got.length ? Math.min(...got) : null, hi = got.length ? Math.max(...got) : null;
-        return `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">${esc(x.unit)}</span>` : ''}</td>${vs.map(p => `<td>${!p ? '<span class="note">—</span>' : `<span class="${got.length > 1 && hi !== lo ? (p.v === hi ? 'neg' : p.v === lo ? 'okv' : '') : ''}" title="${p.from === ym ? 'Changed in ' + monthLabel(ym) : 'Since ' + monthLabel(p.from)}">${fmtPrice(p.v)}${p.from === ym ? ' •' : ''}</span>`}</td>`).join('')}<td>${got.length > 1 ? fmtPrice(hi - lo) : '—'}</td></tr>`; }).join('');
+    const sec = ([kind, lab]) => { const bs = us.filter(u => unitKind(u) === kind), L = [...pcItems(kind), ...bs.flatMap(u => listOwn('pc', u).map(x => ({ ...x, at: u })))]; if (!bs.length || !L.length) return '';
+      const rows = L.map(x => { const use = bs.map(u => x.at ? x.at === u : !listHidden('pc', u.id, x.id)), vs = bs.map((u, i) => use[i] ? pcPrice(u.id, ym, x.id) : null), got = vs.filter(Boolean).map(p => p.v), lo = got.length ? Math.min(...got) : null, hi = got.length ? Math.max(...got) : null;
+        return `<tr><td class="l">${esc(x.name)}${x.unit ? ` <span class="note">${esc(x.unit)}</span>` : ''}${x.at ? ' ' + listTag('Only ' + esc(x.at.name), 'own') : ''}</td>${vs.map((p, i) => `<td>${!use[i] ? '<span class="note" title="Not in this branch\'s list"></span>' : !p ? '<span class="note">—</span>' : `<span class="${got.length > 1 && hi !== lo ? (p.v === hi ? 'neg' : p.v === lo ? 'okv' : '') : ''}" title="${p.from === ym ? 'Changed in ' + monthLabel(ym) : 'Since ' + monthLabel(p.from)}">${fmtPrice(p.v)}${p.from === ym ? ' •' : ''}</span>`}</td>`).join('')}<td>${got.length > 1 ? fmtPrice(hi - lo) : '—'}</td></tr>`; }).join('');
       const chk = bs.map(u => { const c = pcChk(u.id, ym); return `<td>${!c.adj ? '<span class="note">—</span>' : c.adj === 'n' ? 'no change' : c.done === 'y' ? '<span class="okv">changed · updated</span>' : '<span class="neg">changed · not updated</span>'}</td>`; }).join('');
       return `<h3 style="margin:12px 0 4px">${lab}</h3><div class="tw"><table class="zebra"><thead><tr><th class="l">Product</th>${bs.map(u => `<th>${esc(u.name)}</th>`).join('')}<th>Highest − lowest</th></tr></thead><tbody>${rows}
         <tr class="total"><td class="l">Price changes this month (actuals)</td>${chk}<td></td></tr></tbody></table></div>`; };
@@ -2781,7 +2825,7 @@ VIEWS.pcmp = {
 };
 // In the Actuals tab: did selling prices change this month, and were they updated in the Price comparison tab?
 function pcChkCard(u, ym) {
-  if (!pcItems(unitKind(u)).length) return '';
+  if (!unitItems('pc', u).length) return '';
   const c = pcChk(u.id, ym), dis = can.actuals() ? '' : 'disabled';
   const yn = (f, v) => ['y', 'n'].map(x => `<label class="tick" style="display:inline-flex;margin-right:14px;color:var(--ink)"><input type="radio" name="pcchk-${f}" data-ch="pc-chk" data-uid="${u.id}" data-ym="${ym}" data-f="${f}" value="${x}" ${v === x ? 'checked' : ''} ${dis}> ${x === 'y' ? 'Yes' : 'No'}</label>`).join('');
   return `<div class="card"><h2>Selling prices · ${monthLabel(ym)}</h2>
@@ -6330,8 +6374,10 @@ document.addEventListener('click', async e => {
     case 'no-cancel': ui.no = null; return go();
     case 'subview': ui[d.k] = d.v; return go();
     case 'go-pcmp': ui.tab = 'pcmp'; ui.pcView = 'prices'; return go();
-    case 'list-add': if (!listCan()) return noRight('change this list'); return listEdit(d.w, L => L.push({ id: newId(), name: '', unit: '', kind: d.kind }));
-    case 'list-del': { if (!listCan()) return noRight('change this list'); const x = (d.w === 'rmt' ? rmtItems() : pcItems()).find(y => y.id === d.id); if (!await askConfirm(`Remove ${x && x.name ? '"' + x.name + '"' : 'this line'} from the list? Prices already entered are kept.`)) return; return listEdit(d.w, L => { const i = L.findIndex(y => y.id === d.id); if (i >= 0) L.splice(i, 1); }); }
+    case 'list-add': if (!listCan()) return noRight('change this list'); return listEdit(d.w, L => L.push(d.uid ? { id: newId(), name: '', unit: '' } : { id: newId(), name: '', unit: '', kind: d.kind }), d.uid);
+    case 'list-del': { if (!listCan()) return noRight('change this list'); const x = (d.uid ? listBy(d.w, d.uid).items || [] : d.w === 'rmt' ? rmtItems() : pcItems()).find(y => y.id === d.id), n = x && CFG().units.filter(u => unitKind(u) === x.kind).length; if (!await askConfirm(`Remove ${x && x.name ? '"' + x.name + '"' : 'this line'} from the list${d.uid ? ` of ${(unitById(d.uid) || {}).name || 'this branch'}` : x ? ` for ${KIND_ALL[x.kind]} (${n} branches)` : ''}? Prices already entered are kept.`)) return; return listEdit(d.w, L => { const i = L.findIndex(y => y.id === d.id); if (i >= 0) L.splice(i, 1); }, d.uid); }
+    case 'list-hide': case 'list-show': if (!listCan()) return noRight('change this list'); return listEdit(d.w, (L, b) => { b.hide = b.hide.filter(y => y !== d.id); if (a === 'list-hide') b.hide.push(d.id); }, d.uid);
+    case 'list-back': if (!quoteCan()) return noRight('enter supplier quotes'); await updRec('rmt:q:' + d.ym, r => { delete r[d.id + '@' + d.uid]; }); return render();
     case 'list-up': if (!listCan()) return noRight('change this list'); return listEdit(d.w, L => { const i = L.findIndex(y => y.id === d.id); if (i < 0) return; let j = i - 1; while (j >= 0 && L[j].kind !== L[i].kind) j--; if (j >= 0) [L[i], L[j]] = [L[j], L[i]]; });
     case 'seview': ui.seView = d.v; return go();
     case 'no-kadd': ui.no.kitchens.push({ id: newId(), name: '', type: CFG().sections[0] ? CFG().sections[0].id : '', sen: 0, jun: 1, cost: 50000, gas: 3 }); return go();
@@ -6677,11 +6723,12 @@ document.addEventListener('change', async e => {
     case 'alloc-ym': ui.allocYm = val; return render();
     case 'alloc-tot': { if (!isUnlocked()) { toast('Only the super admin can set a branch’s share.'); return render(); } const v = val.trim(); if (v !== '' && !(num(v) >= 0)) { toast('Enter an amount in rupees, or leave it empty.'); return render(); } return setAlloc(d.rid, d.ym, d.uid, '_tot', v === '' ? null : num(v)); }
     case 'alloc': { if (!can.plan()) { toast('You can look at the allocation but not change it.'); return render(); } return setAlloc(d.rid, PYM(), d.uid, d.k, val.trim() === '' ? null : num(val)); }
-    case 'list-f': if (!listCan()) { noRight('change this list'); return render(); } return listEdit(d.w, L => { const x = L.find(y => y.id === d.id); if (x) x[d.f] = val.trim(); });
+    case 'list-f': if (!listCan()) { noRight('change this list'); return render(); } if (d.uid && d.f === 'name' && val.trim()) { const u = unitById(d.uid), t = val.trim().toLowerCase(), x = u && (d.w === 'rmt' ? rmtItems : pcItems)(unitKind(u)).find(y => (y.name || '').trim().toLowerCase() === t); if (x) toast(`"${x.name}" is already in the list for ${KIND_ALL[unitKind(u)]}. Use that one, or this branch can't be compared with the others.`); }
+      return listEdit(d.w, L => { const x = L.find(y => y.id === d.id); if (x) x[d.f] = val.trim(); }, d.uid);
     case 'rmt-p': { if (!can.actuals()) { noRight('enter prices'); return render(); } const v = val.trim(); if (v !== '' && !(num(v) > 0)) { toast('Enter a price above 0, or leave it empty.'); return render(); }
       await updRec(`rmt:p:${d.uid}:${d.ym}`, r => { if (v === '') delete r[d.id]; else r[d.id] = num(v); }); return render(); }
     case 'rmt-q': { if (!quoteCan()) { noRight('enter supplier quotes'); return render(); } const v = val.trim(); if (d.f === 'price' && v !== '' && !(num(v) > 0)) { toast('Enter a price above 0, or leave it empty.'); return render(); }
-      await updRec('rmt:q:' + d.ym, r => { const x = r[d.id] = { ...(r[d.id] || {}) }; if (d.f === 'price') { if (v === '') delete x.price; else x.price = num(v); } else x.supplier = v; x.by = (Store.session && Store.session.user) || ''; x.at = new Date().toISOString(); }); return render(); }
+      await updRec('rmt:q:' + d.ym, r => quoteSet(r, d, v)); return render(); }
     case 'pc-p': { if (!can.actuals()) { noRight('change prices'); return render(); } const v = val.trim(); if (v !== '' && !(num(v) > 0)) { toast('Enter a price above 0, or leave it empty to carry on the earlier price.'); return render(); }
       await updRec('pc:p:' + d.uid, r => { r.m = r.m || {}; r.m[d.ym] = r.m[d.ym] || {}; if (v === '') delete r.m[d.ym][d.id]; else r.m[d.ym][d.id] = num(v); }, { m: {} }); return render(); }
     case 'pc-chk': { if (!can.actuals()) { noRight('answer this'); return render(); }
