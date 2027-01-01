@@ -621,6 +621,8 @@ async function saveCfg(mut) { const c = clone(CFG()); mut(c); await Store.set('c
 // ---------- Structure helpers ----------
 const monthDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
 const monthRange = (from, n) => Array.from({ length: Math.max(1, n) }, (_, i) => ymAdd(from, i));
+// The month the plan's changes are carried forward from: the plan's first month, or an earlier one when the start was moved and the earlier changes were kept.
+const carryStart = () => { const p = CFG().plan; return p.carry && p.carry < p.start ? p.carry : p.start; };
 const months = () => monthRange(CFG().plan.start, num(CFG().plan.n) || 12);
 // Months anyone can pick: from 6 months before the plan up to the end of the plan or the budget, whichever is later.
 function selectableMonths() {
@@ -837,6 +839,10 @@ function ohBOf(x) { x = x || {}; const o = x.ohB || {}; if (OH_ITEMS.some(([k]) 
 const ohBSum = o => sum(OH_ITEMS.map(([k]) => num((o || {})[k])));
 // Regional cost headings: each region keeps its own list (baseR:<region>.heads); amounts per heading in rc{}, their total in 'oreg'.
 const regHeads = rid => ((Store.get('baseR:' + rid) || {}).heads || []);
+// Costs of one month only, typed in the monthly planner below the sales: advertising (p.adv) and one-off costs (p.one = [{ n, v }]).
+// They belong to that month's record and are never carried into other months.
+const oneList = p => (p && Array.isArray(p.one) ? p.one : []);
+const monthOnlyC = p => { const o = {}, add = (n, v) => { if (Math.abs(num(v)) >= 0.5) o[n] = (o[n] || 0) + num(v); }; add('Advertising', (p || {}).adv); oneList(p).forEach(x => add(String(x.n || '').trim() || 'One-off cost', x.v)); return o; };
 const xoCOf = (n, v) => Math.abs(num(v)) >= 0.5 ? { [String(n || '').trim() || 'Other costs']: num(v) } : {};
 
 function baseOf(u) {
@@ -1061,7 +1067,7 @@ const rmFactor = (u, ym, c) => { const pf = priceInfl(u.regionId, ym); return fa
 // Effective inputs for one unit-month: sales and RM% default to the previous month (actual if entered), moved by any price / inflation change this month; cost levers carry forward.
 function planInputs(u, ym) {
   return Engine.m(`pi:${u.id}:${ym}`, () => {
-    const i = monthDiff(CFG().plan.start, ym), p = planRec(u)[ym] || {}, bp = basePct(u), b = baseOf(u), pf = priceInfl(u.regionId, ym);
+    const i = monthDiff(carryStart(), ym), p = planRec(u)[ym] || {}, bp = basePct(u), b = baseOf(u), pf = priceInfl(u.regionId, ym);
     const prevYm = ymAdd(ym, -1);
     let prevS = null, prevR = null, prevFrom = 'base';
     const act = (!u.opens || u.opens < ym) ? actualUnit(u, prevYm) : null;
@@ -1072,6 +1078,8 @@ function planInputs(u, ym) {
     let prevPI = null;
     if (i > 0 && (!u.opens || u.opens < ym)) prevPI = planInputs(u, prevYm);
     if (!prevS) { if (prevPI) { prevS = prevPI.salesC; prevR = prevPI.rmPct; prevFrom = 'plan'; } else { prevS = b.sales; prevR = bp.rm; } }
+    // Until last month is submitted, a product with nothing typed keeps its planned sales; once submitted, empty counts as zero.
+    if (prevFrom === 'actual' && !act.submitted) { const S0 = prevPI ? prevPI.salesC : b.sales; prevS = { ...prevS }; u.cats.forEach(c => { if (!isNum(prevS[c])) prevS[c] = num(S0[c]); }); }
     const o = { salesC: {}, rmPct: {}, adj: {}, heads: {}, salary: {}, staff: {}, capex: num(p.capex), maint: num(p.maint), ovr: {}, prevFrom, prevS, prevR };
     for (const c of costCats(u)) {
       const pc = factorOf(pf.price, c), ic = factorOf(pf.infl, c);
@@ -1115,7 +1123,7 @@ function planInputs(u, ym) {
 }
 function regionPlanInputs(rid, ym) {
   return Engine.m(`rpi:${rid}:${ym}`, () => {
-    const i = monthDiff(CFG().plan.start, ym), p = planRegRec(rid)[ym] || {}, prev = i > 0 ? regionPlanInputs(rid, ymAdd(ym, -1)) : null, o = { adj: {}, ovr: {} };
+    const i = monthDiff(carryStart(), ym), p = planRegRec(rid)[ym] || {}, prev = i > 0 ? regionPlanInputs(rid, ymAdd(ym, -1)) : null, o = { adj: {}, ovr: {} };
     REG_LINES.forEach(k => { o.adj[k] = isNum((p.adj || {})[k]) ? +p.adj[k] : prev ? prev.adj[k] : 0; if (isNum((p.adj || {})[k])) o.ovr[k] = true; });
     // Regional costs: fixed rupees for the whole region; re-shared when branches open, changed only with the levers.
     const br = baseRegion(rid); o.fix = {}; o.fixD = {}; FIX_REG.forEach(k => { const D = (p.fixD || {})[k], A = (p.fix || {})[k]; // as for branches: a difference from the base
@@ -1142,7 +1150,7 @@ function regionPlan(rid, ym) {
       L.ss = pi.staff.ss.cost; L.oh = pi.fix.oh; L.chef = isRest(u) ? pi.fix.chef : 0; L.branchExp = pi.fix.branchExp; L.fin = pi.fix.fin;
       L.bm = pi.bmRs; if (isRest(u)) L.wastage = 0;
       { const b = baseOf(u), f = b.oh ? pi.fix.oh / b.oh : 0; L.ohB = b.oh ? Object.fromEntries(Object.entries(b.ohB).map(([k, v]) => [k, v * f])) : { oth: pi.fix.oh }; } // the base mix, scaled to the planned total
-      L.xoC = xoCOf(pi.xoN, pi.fix.xo);
+      L.xoC = xoCOf(pi.xoN, pi.fix.xo); for (const [n, v] of Object.entries(monthOnlyC(planRec(u)[ym]))) L.xoC[n] = (L.xoC[n] || 0) + v;
       L.capex = pi.capex; L.maint = pi.maint; L.oh += pi.maint;
       if (isRest(u)) { FIX_REG.forEach(k => { L[k] = pi.fix[k]; }); L.rmSal = pi.rmSalRs; }
       for (const g of Object.keys(pi.staff)) if (g !== 'ss') L.prodS[g] = pi.staff[g].cost;
@@ -1158,6 +1166,34 @@ function regionPlan(rid, ym) {
   });
 }
 
+// Moving the plan's first month later cuts off the changes made in the months before it. Ask first, showing what it does to the later months' net profit.
+// "Keep" saves only the month the changes began (plan.carry); no plan record is rewritten.
+function planNpWith(plan) {
+  const c = CFG(), old = c.plan; c.plan = plan; Engine.clear();
+  try { const ms = months(); return Object.fromEntries(c.units.map(u => [u.id, sum(ms.map(m => (unitL(u, m, 'plan') || {}).np || 0))])); } finally { c.plan = old; Engine.clear(); }
+}
+async function movePlanStart(val) {
+  const p = CFG().plan, from = carryStart(), fresh = { ...p, start: val }; delete fresh.carry; let next = fresh;
+  if (val > from) {
+    const kept = { ...fresh, carry: from }, K = planNpWith(kept), F = planNpWith(fresh), diff = CFG().units.filter(u => Math.abs(K[u.id] - F[u.id]) >= 1);
+    if (diff.length) {
+      const per = monthRange(val, num(p.n) || 12), tot = X => sum(Object.values(X)), row = (n, k, f, t) => `<tr${t ? ' class="total"' : ''}><td>${esc(n)}</td><td>${full(k)}</td><td>${full(f)}</td></tr>`;
+      const a = await askChoice(`Move the plan's start to ${monthLabel(val)}?`, `<p style="margin:0 0 8px">Changes made before ${monthLabel(val)} still affect the later months. Choose what happens to them. The approved budget does not change.</p>
+        <div class="tw" style="max-height:38vh;overflow:auto"><table class="zebra"><thead><tr><th>Planned net profit, Rs<br>${monthLabel(per[0])} – ${monthLabel(per[per.length - 1])}</th><th>Keep</th><th>Start fresh</th></tr></thead><tbody>${diff.map(u => row(u.name, K[u.id], F[u.id])).join('')}${row('All branches', tot(K), tot(F), 1)}</tbody></table></div>`,
+        [['keep', 'Keep the changes', 'The later months stay as they are planned now. If the base figures were already updated to include these changes, they would count twice.'], ['fresh', 'Start fresh', `Changes to staff, costs and sales made before ${monthLabel(val)} are left out. The plan starts from the base figures, or last month's actuals where entered.`]]);
+      if (!a) return render();
+      if (a === 'keep') next = kept;
+    }
+  }
+  await saveCfg(c => { c.plan = next; }); return render();
+}
+// Branch-months whose plan starts from a month that is not submitted yet, for the warning before a budget is approved.
+function openMonthsBehind(ms) {
+  const o = {};
+  for (const u of CFG().units) for (const m of ms) { if (!openIn(u, m) || planInputs(u, m).prevFrom !== 'actual') continue; const q = ymAdd(m, -1); if (!actualUnit(u, q).submitted) (o[q] = o[q] || []).push(u.name); }
+  return Object.keys(o).sort().map(q => `${monthLabel(q)}: ${o[q].join(', ')}`);
+}
+
 // ---------- Staff incentives in the P&L ----------
 // Incentives for a month's performance are paid, and shown, the following month.
 // Budget (record "incb"): the amounts paid in the plan's first month are entered (by branch and staff type; regional manager by region).
@@ -1168,7 +1204,7 @@ const INC_TYPE_KEYS = Object.keys(INC_TYPES);
 const INC_UNIT_TYPES = u => ['prod', 'sales', 'sto']; // typed into the incentive budget; managers, operations head, HR and head office accountants are worked out from their rules (planRuleInc)
 const incBudRec = () => Store.get('incb') || { u: {}, r: {} };
 function planIncentives(rid, ym, us, out) {
-  const ib = incBudRec(), start = CFG().plan.start; if (ym < start) return;
+  const ib = incBudRec(), start = carryStart(); if (ym < start) return;
   const prev = ym > start ? regionPlan(rid, ymAdd(ym, -1)) : null;
   for (const u of us) {
     const L = out[u.id], e = (ib.u || {})[u.id] || {}, bs = baseSales(u), ps = prev && prev[u.id] ? prev[u.id].sales : 0; L.incS = {};
@@ -1243,11 +1279,13 @@ function regionActual(rid, ym) {
       if (wk) {
         const P = unitL(u, ym, 'bp') || blankL();
         ['branchExp', 'ss', 'oh', 'bm', 'chef', 'capex', 'maint', 'fin', ...(isRest(u) ? REG_LINES : [])].forEach(k => { L[k] = P[k] || 0; });
-        L.prodS = { ...(P.prodS || {}) }; L.ohB = { ...(P.ohB || {}) };
+        L.prodS = { ...(P.prodS || {}) }; L.ohB = { ...(P.ohB || {}) }; L.xoC = { ...(P.xoC || {}) };
       } else {
         const lines = ['ss', 'oh', 'bm'].concat(isRest(u) ? ['chef', ...REG_LINES] : []).concat(hasFin(u) ? ['fin'] : []);
         lines.forEach(k => { L[k] = num(v[k]); if (!isNum(v[k]) && k !== 'bm' && !REG_LINES.includes(k)) missing.push(k === 'oh' ? 'Branch overheads' : lineLabel(k)); }); L.ohB = ohBOf(v); // regional cost lines are optional (older figures)
         L.capex = num(v.capex); L.maint = num(v.maint); L.branchExp = num(v.branchExp); L.oh += L.maint; if (!isNum(v.branchExp)) missing.push('Branch expenses');
+        for (const [n, x] of Object.entries(v.xc || {})) if (isNum(x)) L.xoC[n] = num(x); // advertising, one-off and other named costs
+        actXoNames(u, ym, {}).forEach(n => { if (!isNum((v.xc || {})[n])) missing.push(n); });
         for (const k of Object.keys(prodCostsBase(u))) { L.prodS[k] = num((v.prod || {})[k]); if (!isNum((v.prod || {})[k])) missing.push('Production staff · ' + secById(k).name); }
         for (const [k, x] of Object.entries(v.prod || {})) if (!(k in L.prodS) && num(x)) L.prodS[k] = num(x); // a production unit closed since
       }
@@ -1344,7 +1382,7 @@ function snapshotBudget(name, ms = months()) {
   }
   for (const u of c.units) for (const ym of ms) {
     if (!openIn(u, ym)) continue;
-    const pi = planInputs(u, ym), prev = monthDiff(c.plan.start, ym) > 0 && openIn(u, ymAdd(ym, -1)) ? planInputs(u, ymAdd(ym, -1)) : null, b0 = prodCostsBase(u);
+    const pi = planInputs(u, ym), prev = monthDiff(carryStart(), ym) > 0 && openIn(u, ymAdd(ym, -1)) ? planInputs(u, ymAdd(ym, -1)) : null, b0 = prodCostsBase(u);
     (extras.hc[u.id] = extras.hc[u.id] || {})[ym] = Object.fromEntries(Object.entries(pi.staff).map(([g, x]) => [g, { sen: x.sen, jun: x.jun }])); // budgeted people (for incentives)
     for (const [g, x] of Object.entries(pi.staff)) { const d = x.add.sen + x.add.jun; if (x.add.sen || x.add.jun) extras.staff.push({ unit: u.id, ym, sec: g, secName: staffName(g), change: d, sen: x.add.sen, jun: x.add.jun }); }
     if (pi.capex || pi.maint) extras.capex.push({ unit: u.id, ym, capex: pi.capex, maint: pi.maint });
@@ -1371,15 +1409,56 @@ function scopeL(scope, ym, kind, only) {
   const pairs = scopeUnits(scope).filter(u => (!only || only.has(u.id)) && !(skip && isIncomplete(u, ym))).map(u => [u, unitL(u, ym, kind)]).filter(p => p[1]);
   return pairs.length ? sumScope(pairs) : null;
 }
+// The budget (or plan) a branch's actuals are compared with. A main branch's budget includes goods for all its outlets, but its actuals
+// include only what the outlets have recorded. So for each outlet that has not finished the month, the budgeted goods are replaced by the
+// recorded ones (what it paid, and their selling value), and gross profit to cash profit are worked out again.
+// late: the names of the outlets this was done for. done: which branches count as finished.
+const actualDone = (w, m) => { const x = regionActual(w.regionId, m).meta[w.id]; return !!x && x.src !== 'none' && !x.incomplete; };
+function likeUnit(u, m, kind, done = actualDone) {
+  const B = unitL(u, m, kind); if (!B) return { L: B, late: [] };
+  return Engine.m(`like:${done === actualDone ? 'r' : 'm'}:${kind}:${u.id}:${m}`, () => {
+    const L = { ...B, osalesC: { ...B.osalesC }, supC: { ...B.supC }, secSales: { ...B.secSales } }, late = []; let d = 0;
+    for (const w of CFG().units) {
+      if (w.id === u.id || !openIn(w, m) || done(w, m)) continue;
+      let dt = 0, dv = 0;
+      for (const [X, sign] of [[unitL(w, m, kind), -1], [unitL(w, m, 'actual'), 1]]) for (const [c, from] of Object.entries((X || {}).trFromC || {})) {
+        if (from !== u.id) continue;
+        const t = sign * ((X.trC || {})[c] || 0), v = sign * ((X.salesC || {})[c] || 0), k = makerKey(u, c); if (!t && !v) continue;
+        L.osalesC[c] = (L.osalesC[c] || 0) + t; L.supC[c] = (L.supC[c] || 0) + v; if (k) L.secSales[k] = (L.secSales[k] || 0) + v; dt += t; dv += v;
+      }
+      d += dt; if (Math.abs(dt) >= .5 || Math.abs(dv) >= .5) late.push(w.name);
+    }
+    if (!late.length) return { L: B, late };
+    L.osales = B.osales + d; L.supV = sum(Object.values(L.supC)); for (const k of ['gp', 'gc', 'nc', 'pbt']) L[k] = B[k] + d;
+    L.tax = Math.max(0, L.pbt) * num(CFG().tax.corp) / 100; L.np = L.pbt - L.tax; L.pac = L.np - (L.capex || 0);
+    return { L, late };
+  });
+}
+// The same for a branch, region or the group: the branches in "only", each like for like, then added up.
+function likeL(scope, m, kind, only) {
+  const pairs = scopeUnits(scope).filter(u => !only || only.has(u.id)).map(u => [u, likeUnit(u, m, kind).L]).filter(p => p[1]);
+  return pairs.length ? sumScope(pairs) : null;
+}
+// Which main branches' budgets were changed for a comparison, by month: [{ m, u, late }, ...].
+const likeLate = (scope, ms) => ms.flatMap(m => scopeUnits(scope).filter(u => openIn(u, m) && actualDone(u, m)).map(u => ({ m, u, late: likeUnit(u, m, 'bp').late })).filter(x => x.late.length));
+function likeNote(scope, ms) {
+  const l = likeLate(scope, ms); if (!l.length) return '';
+  return `<div class="callout">${l.map(x => `<div><b>${monthLabel(x.m)}, ${esc(x.u.name)}:</b> its ${inBudget(x.m) ? 'budget' : 'plan'} here counts only the goods recorded so far for ${esc(x.late.join(', '))} (month not finished), so it differs from the Budgets tab. The approved budget has not changed.</div>`).join('')}</div>`;
+}
 // Several months added together. onlyReported: compare like for like, month by month.
 function scopeLM(scope, ms, kind, onlyReported) {
-  const list = ms.map(m => scopeL(scope, m, kind, onlyReported ? reportedSet(scope, m) : undefined)).filter(Boolean);
+  const list = ms.map(m => onlyReported ? likeL(scope, m, kind, reportedSet(scope, m)) : scopeL(scope, m, kind)).filter(Boolean);
   return list.length ? sumL(list) : null;
 }
 // Distributable cost = production staff + 50% of branch overheads (incl. branch manager) + regional / back office cost.
 const distributable = L => L ? L.prod + 0.5 * (L.oh + L.bm) + L.back : null;
 // Units in a scope that have actual figures for the month (so comparisons are like for like).
 function reportedSet(scope, ym) { return new Set(scopeUnits(scope).filter(u => { const m = openIn(u, ym) && regionActual(u.regionId, ym).meta[u.id]; return m && m.src && m.src !== 'none' && !m.incomplete; }).map(u => u.id)); }
+// Branches open in a month whose actuals are missing or unfinished, by month, for a note under a comparison: ["Dec 26: A, B", ...].
+function leftOut(scope, ms) {
+  if (scope.kind === 'unit') return [];
+  return ms.map(m => { const got = reportedSet(scope, m), l = scopeUnits(scope).filter(u => openIn(u, m) && !got.has(u.id)); return l.length ? `${monthLabel(m)}: ${l.map(u => u.name).join(', ')}` : ''; }).filter(Boolean);
+}
 // Reporting status of actuals for a scope-month: which units are in, estimated from weeks, missing lines.
 function actualMeta(scope, ym) {
   const us = scopeUnits(scope).filter(u => openIn(u, ym)), rows = [];
@@ -1413,7 +1492,8 @@ function applyWhatIf(L, u, w, ym) {
 }
 function scopeWhatIf(scope, ym, kind, w) {
   if (num(w.salesAmt)) { const B = scopeL(scope, ym, kind), S = B ? B.sales : 0; w = { ...w, salesPct: num(w.salesPct) + (S ? num(w.salesAmt) / S * 100 : 0) }; } // rupees a month → % of this month's sales
-  const pairs = scopeUnits(scope).map(u => [u, applyWhatIf(unitL(u, ym, kind), u, w, ym)]).filter(p => p[1]);
+  const skip = kind === 'actual' && scope.kind !== 'unit'; // as scopeL: branches with unfinished actuals are left out of both sides
+  const pairs = scopeUnits(scope).filter(u => !(skip && isIncomplete(u, ym))).map(u => [u, applyWhatIf(unitL(u, ym, kind), u, w, ym)]).filter(p => p[1]);
   return pairs.length ? sumScope(pairs) : null;
 }
 
@@ -1587,6 +1667,21 @@ function askBox(msg, withText, def) {
   });
 }
 const askConfirm = msg => askBox(msg, false);
+// A question with several answers: [[value, label, explanation], ...]. The first is suggested; Cancel or Escape gives null.
+function askChoice(title, html, choices) {
+  return new Promise(resolve => {
+    const back = document.createElement('div'); back.className = 'modal-back';
+    back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="width:min(520px,94vw);max-height:92vh;overflow:auto"><h2>${esc(title)}</h2>${html}
+      ${choices.map(([v, l, t], i) => `<div style="margin-top:10px"><button class="btn${i ? '' : ' primary'}" data-v="${esc(v)}">${esc(l)}</button><p class="note" style="margin:3px 0 0">${esc(t)}</p></div>`).join('')}
+      <div class="btns" style="margin-top:14px"><button class="btn" id="ask-cancel">Cancel</button></div></div>`;
+    document.body.appendChild(back);
+    const done = v => { back.remove(); resolve(v); };
+    back.querySelectorAll('[data-v]').forEach(x => { x.onclick = () => done(x.dataset.v); });
+    back.querySelector('#ask-cancel').onclick = () => done(null);
+    back.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); });
+    back.querySelector('[data-v]').focus();
+  });
+}
 const askText = (msg, def) => askBox(msg, true, def);
 async function needUnlock(reason) { return isUnlocked() || (online() ? noRight('do this (super admin only)') : askPin(reason, 'director')); }
 async function needOps(reason) { return isOps() || (online() ? noRight('do this (operations head, directors or super admin only)') : askPin(reason, 'ops')); }
@@ -1714,7 +1809,7 @@ function syncHtml() {
   return `<span class="savestate"><span class="dot ${Store.pending ? 'busy' : ''}"></span> ${Store.pending ? 'Saving…' : 'Saved'}</span>`;
 }
 function kpiHtml() {
-  const ym = ui.ym, B = scopeL(ui.scope, ym, 'bp'), A = scopeL(ui.scope, ym, 'actual'), meta = actualMeta(ui.scope, ym), b = currentBudget(), BL = A ? scopeL(ui.scope, ym, 'bp', reportedSet(ui.scope, ym)) : null, bw = inBudget(ym) ? 'Budgeted' : 'Planned';
+  const ym = ui.ym, B = scopeL(ui.scope, ym, 'bp'), A = scopeL(ui.scope, ym, 'actual'), meta = actualMeta(ui.scope, ym), b = currentBudget(), BL = A ? likeL(ui.scope, ym, 'bp', reportedSet(ui.scope, ym)) : null, bw = inBudget(ym) ? 'Budgeted' : 'Planned';
   const est = meta.weekly.length ? ' · <span class="pill warn">part from weekly</span>' : '';
   const vs = (k, a, bb) => { if (a == null || bb == null) return ''; const v = varianceOf(k, bb, a); return `<span class="pill ${statusOf(v) === 'good' ? 'good' : statusOf(v) === 'amber' ? 'warn' : 'bad'}" title="Against the ${inBudget(ym) ? 'budget' : 'plan'} of the same branches: ${money(bb)}">${bb > 0 ? spct(v.pct) : (v.diff >= 0 ? '+' : '−') + money(Math.abs(v.diff)).replace(/^−/, '')}</span>`; };
   return `<div class="kpis">
@@ -1898,7 +1993,7 @@ function benchBars(rows, bl) {
 // ---------- Monthly planner ----------
 // The extra cost line (outside the usual lines): a description and rupees a month, carried on until changed.
 function xoLever(u, pi, b0) {
-  return `<div class="lv"><div class="nm">Other cost (outside the usual lines)<small>today ${money(b0.xo)} → ${money(pi.fix.xo)} a month · shown after branch overheads, hidden when zero</small>
+  return `<div class="lv"><div class="nm">Other cost that repeats every month<small>today ${money(b0.xo)} → ${money(pi.fix.xo)} a month, carried into later months. For one month only, use "Advertising and one-off costs" below the sales table</small>
     <input class="txt" id="xon-${u.id}" data-ch="xon" data-uid="${u.id}" value="${esc(pi.xoN || '')}" placeholder="Description" style="margin-top:4px;max-width:220px" ${can.plan() ? '' : 'disabled'}></div>
     <div class="pay">${stepper('fix-xo', Math.round(pi.fix.xo), 5000, 'data-act="step" data-kind="fix" data-k="xo"')}</div></div>`;
 }
@@ -1954,7 +2049,7 @@ VIEWS.planner = {
     const extras = sc.kind === 'group' ? '' : ui.no ? `${openingCard(sc, ym)}${capexCard(us, ym)}` : `<div class="grid2">${capexCard(us, ym)}${openingCard(sc, ym)}</div>`;
     const zeroS = scopeUnits(sc).filter(u => { const P = unitL(u, ym, 'plan'); return P && P.sales <= 0 && (P.prod + P.ss + P.oh + P.bm) > 0; });
     return `${zeroS.length ? `<div class="callout warn"><b>No sales planned for ${monthLabel(ym)}</b> at ${zeroS.map(u => esc(u.name)).join(', ')}, but staff and overheads are still in the plan, so it shows a loss. If that is not intended, clear the sales boxes for the month (empty returns them to the normal figure).</div>` : ''}<div class="card"><header><h2>${esc(scopeName(sc))} · ${monthLabel(ym)}</h2><span class="btns">${daySeg()}<span class="note">Plan${ui.daily ? ` · per day (÷ ${dim(ym)} days)` : ''}</span></span></header>${tabs}</div>${extras}
-      ${sc.kind === 'group' ? '' : salesTableCard(us, ym)}
+      ${sc.kind === 'group' ? '' : salesTableCard(us, ym) + monthOnlyCard(us, ym)}
       <div class="card"><header><h2>Planned P&L · ${monthLabel(ym)}</h2><label class="tick"><input type="checkbox" data-ch="showcats" ${ui.showCats ? 'checked' : ''}> sales by category</label></header>${plTable([{ label: monthLabel(ym) + (ui.daily ? ' · per day' : ''), L: perDay(L, dim(ym)) }], { cats: ui.showCats, rest: scopeAllRest(sc), pctOfSales: true })}</div>`;
   },
 };
@@ -2107,6 +2202,18 @@ function openingCard(sc, ym) {
     <div class="btns" style="margin-top:10px"><button class="btn primary" data-act="opening-add">Add ${esc(n.name || 'the new outlet')}, opening ${monthLabel(ym)}</button></div>
     <div class="lv-h">Save these figures as a template</div><div class="btns" style="align-items:center"><input class="txt" id="no-tplname" data-ch="no" data-f="tplName" data-type="txt" value="${esc(n.tplName || '')}" placeholder="Template name, e.g. Small outlet with a short-eats kitchen" style="min-width:300px"><button class="btn" data-act="tpl-save">Save as template</button></div></div>`;
 }
+// Advertising and one-off costs of this month only, below the sales table. One empty one-off row is always ready.
+function monthOnlyCard(us, ym) {
+  if (!us.length) return '';
+  const dis = can.plan() ? '' : 'disabled';
+  const T = us.map(u => sum(Object.values(monthOnlyC(planRec(u)[ym])))), many = us.length > 1;
+  const box = (u, k, i, v, l) => `<input class="num" style="width:120px" id="one-${u.id}-${k}${i}" data-ch="${k === 'adv' ? 'adv' : 'one'}" data-uid="${u.id}" data-i="${i}" data-f="v" value="${isNum(v) ? v : ''}" placeholder="0" aria-label="${esc(u.name)} ${l}" ${dis}>`;
+  const rows = u => { const p = planRec(u)[ym] || {}, L = oneList(p);
+    return `${many ? `<tr class="total"><td colspan="3">${esc(u.name)}</td></tr>` : ''}<tr><td>Advertising</td><td>${box(u, 'adv', '', p.adv, 'advertising')}</td><td></td></tr>
+      ${[...L, {}].map((x, i) => `<tr><td><input class="txt" style="width:100%;min-width:150px;max-width:340px" id="one-${u.id}-n${i}" data-ch="one" data-uid="${u.id}" data-i="${i}" data-f="n" value="${esc(x.n || '')}" placeholder="${i === L.length ? 'One-off cost, e.g. extra labour for April New Year' : 'Description'}" aria-label="${esc(u.name)} one-off cost description" ${dis}></td><td>${box(u, 'v', i, x.v, 'one-off cost amount')}</td><td>${i < L.length && !dis ? `<button class="reset" data-act="one-del" data-uid="${u.id}" data-i="${i}" title="Remove this cost">✕</button>` : ''}</td></tr>`).join('')}`; };
+  return `<div class="card"><header><h2>Advertising and one-off costs · ${monthLabel(ym)}</h2><span class="note">For ${monthLabel(ym)} only: nothing here repeats in other months. Amounts are for the whole month.</span></header>
+    <div class="tw"><table><thead><tr><th>Cost</th><th>${monthLabel(ym)} (Rs)</th><th></th></tr></thead><tbody>${us.map(rows).join('')}<tr class="total"><td>Total</td><td data-v="${sum(T)}">${money(sum(T))}</td><td></td></tr></tbody></table></div></div>`;
+}
 function salesTableCard(us, ym) {
   if (!us.length) return '';
   const cats = [...new Set(us.flatMap(u => costCats(u)))], PU = u => regionPlan(u.regionId, ym)[u.id] || {};
@@ -2121,7 +2228,7 @@ function salesTableCard(us, ym) {
     return `<td><div class="cellpair"><input class="num${os ? ' ovr' : ''}" id="ps-${u.id}-${c}" data-ch="psales" data-uid="${u.id}" data-k="${c}" value="${Math.round(pi.salesC[c] / (ui.daily ? dim(ym) : 1))}" aria-label="${esc(u.name)} ${esc(catById(c).name)} sales">${os ? `<button class="reset" data-act="preset" data-uid="${u.id}" data-f="sales" data-k="${c}" title="Back to the default">↺</button>` : ''}${tick('sales.' + c)}</div></td>
       ${gpCell || gpIn().replace('</div></td>', tick('rm.' + c) + '</div></td>')}`;
   };
-  return `<div class="card"><header><h2>Sales by outlet · ${monthLabel(ym)}${ui.daily ? ' · per day' : ''}</h2><span class="note">Default: last month's actual if entered, otherwise last month's plan. Changed figures turn amber; tick "task" to follow one up.</span></header>
+  return `<div class="card"><header><h2>Sales by outlet · ${monthLabel(ym)}${ui.daily ? ' · per day' : ''}</h2><span class="note">Default: last month's actual if entered, otherwise last month's plan. Until last month is submitted, a product with nothing typed keeps its planned sales. Changed figures turn amber; tick "task" to follow one up.</span></header>
     <div class="tw"><table><thead><tr><th rowspan="2">Category</th>${us.map(u => `<th colspan="2" class="l">${esc(u.name)}</th>`).join('')}</tr><tr>${us.map(() => `<th>Sales (Rs${ui.daily ? ' a day' : ''})</th><th>GP %</th>`).join('')}</tr></thead><tbody>
     ${cats.map(c => `<tr><td>${esc(catById(c).name)}</td>${us.map((u, i) => cell(u, pis[i], c)).join('')}</tr>`).join('')}
     <tr class="total"><td>Total</td>${us.map((u, i) => { const S = sum(u.cats.map(c => pis[i].salesC[c])), R = sum(u.cats.map(c => pis[i].salesC[c] * pis[i].rmPct[c] / 100)), pi = pis[i];
@@ -2297,8 +2404,9 @@ function whatIfCard(kind, which) {
   const base = sumL(ms.map(m => scopeL(sc, m, kOf(m))).filter(Boolean)), wi = sumL(ms.map(m => scopeWhatIf(sc, m, kOf(m), w)).filter(Boolean));
   if (typeof kind === 'function') kind = ms.every(m => kOf(m) === 'budget') ? 'budget' : ms.some(m => kOf(m) === 'budget') ? 'budget and plan' : 'plan';
   if (!base.n) return `<div class="card"><h2>What-if</h2><p class="note">No ${kind} figures to test against in ${wiLabel(which)}.</p></div>`;
+  const out = kind === 'actual' ? leftOut(sc, ms) : [];
   const label = kind === 'budget' ? 'Budget' : kind === 'plan' ? 'Plan' : kind === 'budget and plan' ? 'Budget & plan' : 'Actual';
-  return `<div class="card" data-print="whatif"><header><h2>What-if · ${wiLabel(which)}</h2><span class="note">${kind === 'actual' ? 'What we would have made with these changes' : 'Not saved'}</span></header><p class="note">${esc(whatIfText(w))}</p>
+  return `<div class="card" data-print="whatif"><header><h2>What-if · ${wiLabel(which)}</h2><span class="note">${kind === 'actual' ? 'What we would have made with these changes' : 'Not saved'}</span></header><p class="note">${esc(whatIfText(w))}</p>${out.length ? `<p class="note"><b>Not included on either side</b> (actuals missing or not finished): ${esc(out.join(' · '))}.</p>` : ''}
     ${plTable([{ label, L: base }, { label: 'What-if', L: wi }], { staff: kind === 'actual' ? foldPay() : true, rest: scopeAllRest(sc), variance: [0, 1], noStatus: true, wiPct: which === 'wiB' })}</div>`;
 }
 
@@ -2348,6 +2456,8 @@ function syncTotals(x) {
   return x;
 }
 // Branch manager / regional manager pay boxes only for a director; otherwise they are entered inside branch overheads / back office staff.
+// Costs entered by name in a month's actuals (v.xc): those in the month's budget (or plan), plus any typed in.
+const actXoNames = (u, ym, v) => [...new Set([...Object.entries((unitL(u, ym, 'bp') || {}).xoC || {}).filter(([, x]) => Math.abs(num(x)) >= 0.5).map(([n]) => n), ...Object.keys((v || {}).xc || {})])];
 const ACT_LINES = u => [...(isRest(u) ? [] : ['wastage']), 'gaspack', 'branchExp', 'ss', ...(isRest(u) ? ['chef'] : []), 'oh', 'maint', 'capex']; // 'oh' = the branch overheads breakdown (with the branch manager when pay is shown)
 const actLabel = k => k === 'xo' ? 'Other costs' : k === 'oh' ? (payOn() ? 'Branch overheads (without maintenance)' : 'Branch overheads (incl. branch manager pay, without maintenance)') : k === 'bo' && !payOn() ? 'Back office staff (incl. regional manager pay)' : k === 'maint' ? 'Maintenance' : k === 'chef' ? 'Chef salary' : lineLabel(k);
 // Months that can be entered: from 2 months before the plan starts up to the current month.
@@ -2413,7 +2523,7 @@ function entryCard(t) {
   const get = (o, k, c) => k === 'ohB' ? ohBOf(o)[c] : c ? ((o || {})[k] || {})[c] : (o || {})[k]; // older months: the overheads total shows as other overheads
   const row = (label, k, c, budV) => {
     const val = get(v, k, c), pv = prevA ? get(prevA.v, k, c) : null, wv = wk(o => get(o, k, c));
-    return `<tr><td>${esc(label)}</td><td><input class="num" id="ae-${k}-${c || ''}" data-ch="actual" data-prefix="${prefix}" data-period="${period}" data-k="${k}" data-c="${c || ''}" value="${isNum(val) ? val : ''}" ${locked ? 'disabled' : ''}></td>
+    return `<tr><td>${esc(label)}</td><td><input class="num" id="ae-${k}-${esc(c || '')}" data-ch="actual" data-prefix="${prefix}" data-period="${period}" data-k="${k}" data-c="${esc(c || '')}" value="${isNum(val) ? val : ''}" ${locked ? 'disabled' : ''}></td>
       <td class="note">${isNum(pv) ? full(pv) : '—'}</td><td class="note">${budV != null ? full(budV * share) : '—'}</td>${isMonth ? `<td class="note">${wv != null ? full(wv) : '—'}</td>` : ''}</tr>`;
   };
   let rows = '';
@@ -2454,6 +2564,12 @@ function entryCard(t) {
         if (!regHeads(u.regionId).length) rows += `<tr><td colspan="${isMonth ? 5 : 4}" class="note">No regional cost headings yet for this region: add them under Set-up › Base figures.</td></tr>`;
       }
     });
+    if (isMonth) {
+      const bx = (unitL(u, monthYm, 'bp') || {}).xoC || {};
+      rows += `<tr class="head"><td colspan="5">Advertising and one-off costs (this month only: not to be entered again in the lines above)</td></tr>`;
+      ['Advertising', ...actXoNames(u, monthYm, v).filter(n => n !== 'Advertising')].forEach(n => { rows += row(n, 'xc', n, num(bx[n])); });
+      if (!locked) rows += `<tr><td colspan="5"><input class="txt" id="ae-xn" data-ch="act-xn" data-prefix="${prefix}" data-period="${period}" style="width:100%;max-width:380px" placeholder="Another one-off cost: type what it was, then its amount" aria-label="Another one-off cost"></td></tr>`;
+    }
     const secs = Object.keys(prodCostsBase(u));
     if (!isMonth) rows += `<tr><td colspan="4" class="note">A week takes sales, raw material / purchases, wastage and gas & packing. Staff, overheads and other fixed costs are entered with the month; until then the ${inBudget(ymRef) ? 'budget' : 'plan'} figures are used.</td></tr>`;
     if (secs.length && isMonth) { rows += `<tr class="head"><td colspan="${isMonth ? 5 : 4}">Production staff cost (each production unit and small centre at this branch)</td></tr>`; secs.forEach(s => { rows += row(secById(s).name, 'prod', s, bud ? (bud.prodS || {})[s] || 0 : null); }); }
@@ -2683,7 +2799,7 @@ VIEWS.variance = {
       <div class="lv-h">Alert levels</div><p class="note">Watch beyond ${al.amber}% off, Act beyond ${al.red}% off (Set-up › Benchmarks).</p>
       <p class="note">Benchmark P&L = this month's actual sales with the benchmark ratios applied.</p>`;
   },
-  main() { const ms = perMonths('var'); return `<div class="card"><header><h2>${esc(varTitle(ui.varRep, ms))}${ui.daily && ui.varRep < 4 ? ' · per day' : ''}</h2><span class="btns">${ui.varRep < 4 ? daySeg() : ''}<span class="note dt">${esc(scopeName(ui.scope))} · ${perLabel('var')}</span></span></header>${metaNotes(ui.scope, ms)}${varianceReport(ui.scope, ms, ui.varRep)}</div>`; },
+  main() { const ms = perMonths('var'); return `<div class="card"><header><h2>${esc(varTitle(ui.varRep, ms))}${ui.daily && ui.varRep < 4 ? ' · per day' : ''}</h2><span class="btns">${ui.varRep < 4 ? daySeg() : ''}<span class="note dt">${esc(scopeName(ui.scope))} · ${perLabel('var')}</span></span></header>${metaNotes(ui.scope, ms)}${[1, 4].includes(ui.varRep) ? likeNote(ui.scope, ms) : ''}${varianceReport(ui.scope, ms, ui.varRep)}</div>`; },
 };
 function varianceReport(sc, ms, n) {
   if (!Array.isArray(ms)) ms = [ms];
@@ -2779,6 +2895,8 @@ function siBudgetDoc(s, ms, kindOf, b, opt = {}) {
 }
 // ---------- Budget vs actual in Sinhala (for branch and regional managers) ----------
 const SIV = { title: 'අයවැය සහ සත්‍ය', bud: 'අයවැය', act: 'සත්‍ය', diff: 'වෙනස', pct: '%', month: m => `${m} මාසය`, sofar: (a, b) => `මෙතෙක් (${a} – ${b})`,
+  out: 'සැසඳීමට ඇතුළත් කර නැති ශාඛා (සත්‍ය සංඛ්‍යා තවම සම්පූර්ණ නැත)',
+  late: 'ප්‍රධාන ශාඛාවෙන් මෙම ශාඛාවලට යවන භාණ්ඩ සඳහා අයවැය තීරුවේ ගණන් ගෙන ඇත්තේ මේ දක්වා සටහන් කළ ප්‍රමාණය පමණි (මාසය තවම අවසන් කර නැත)',
   none: 'මෙම අයවැය කාලයට තවම සත්‍ය සංඛ්‍යා නැත.', legend: 'කොළ = අයවැයට වඩා හොඳයි · රතු = අවධානය යොමු කරන්න (විකුණුම් සහ ලාභ අඩුයි, නැතහොත් වියදම් වැඩියි).' };
 function siVarDoc(s, b) {
   const all = b ? [...new Set([...b.covers.filter(m => m >= ymAdd(thisYm(), -2)), ...b.months])].sort() : perMonths('bud'), kindOf = m => inBudget(m) && scopeL(s, m, 'budget') ? 'budget' : 'plan';
@@ -2786,17 +2904,18 @@ function siVarDoc(s, b) {
   const head = `<h1>${SIV.title} · ${esc(scopeName(s))}</h1><div class="meta">${b ? esc(budName(ms)) : SI.plan} · ${SI.rs} · ${SI.printed} ${fmtDate(todayStr())}</div>`;
   if (!ms.length) return { bare: true, cls: 'si sipage', title: '', meta: '', html: head + `<p class="note">${SIV.none}</p>` };
   const v = (L, ks) => L ? sum(ks.map(k => getV(L, k) || 0)) : null;
+  const only = m => s.kind === 'unit' ? undefined : reportedSet(s, m); // a region: the budget of the same branches that have finished their actuals
   const table = (label, mm) => {
-    const B = sumL(mm.map(m => scopeL(s, m, kindOf(m))).filter(Boolean)), A = sumL(mm.map(m => scopeL(s, m, 'actual')).filter(Boolean));
+    const B = sumL(mm.map(m => likeL(s, m, kindOf(m), only(m))).filter(Boolean)), A = sumL(mm.map(m => scopeL(s, m, 'actual')).filter(Boolean));
     const rows = SI_ROWS.filter(([ks, , , opt]) => !opt || Math.abs(v(B, ks)) >= 0.5 || Math.abs(v(A, ks)) >= 0.5);
     const pre = (t, k) => t === 'total' ? (k === 'sales' ? '' : '= ') : t === 'inc' ? '(+) ' : '(−) ';
     return `<h2 class="sih2">${label}</h2><div class="tw"><table class="zebra sitab"><thead><tr><th class="l">${SI.line}</th><th>${SIV.bud}</th><th>${SIV.act}</th><th>${SIV.diff}</th><th>${SIV.pct}</th></tr></thead><tbody>
-      ${rows.map(([ks, lab, t]) => { const x = v(B, ks), y = v(A, ks), d = y - x, up = t === 'total' || t === 'inc', cls = Math.abs(d) < 0.5 ? '' : (d > 0) === up ? 'good' : 'bad';
+      ${rows.map(([ks, lab, t]) => { const x = v(B, ks), y = v(A, ks), d = Math.abs(y - x) < 0.5 ? 0 : y - x, up = t === 'total' || t === 'inc', cls = Math.abs(d) < 0.5 ? '' : (d > 0) === up ? 'good' : 'bad';
         return `<tr class="${t || ''}"><td class="l">${pre(t, ks[0])}${lab}</td><td>${full(x)}</td><td>${full(y)}</td><td class="${cls}">${d > 0 ? '+' : ''}${full(d)}</td><td class="${cls}">${x ? (d > 0 ? '+' : '') + pct(d / Math.abs(x), 1) : '—'}</td></tr>`; }).join('')}
       <tr><td class="l">${SI.npPct}</td><td>${B.sales ? pct(B.np / B.sales, 1) : '—'}</td><td>${A.sales ? pct(A.np / A.sales, 1) : '—'}</td><td></td><td></td></tr></tbody></table></div>`;
   };
-  const last = ms[ms.length - 1];
-  return { bare: true, cls: 'si sipage', title: '', meta: '', html: head + table(SIV.month(monthLabel(last)), [last]) + (ms.length > 1 ? table(SIV.sofar(monthLabel(ms[0]), monthLabel(last)), ms) : '') + `<p class="note">${SIV.legend}</p>` };
+  const last = ms[ms.length - 1], out = leftOut(s, ms), late = likeLate(s, ms);
+  return { bare: true, cls: 'si sipage', title: '', meta: '', html: head + table(SIV.month(monthLabel(last)), [last]) + (ms.length > 1 ? table(SIV.sofar(monthLabel(ms[0]), monthLabel(last)), ms) : '') + (out.length ? `<p class="note"><b>${SIV.out}:</b> ${esc(out.join(' · '))}</p>` : '') + (late.length ? `<p class="note"><b>${SIV.late}:</b> ${esc(late.map(x => `${monthLabel(x.m)}: ${x.late.join(', ')}`).join(' · '))}</p>` : '') + `<p class="note">${SIV.legend}</p>` };
 }
 // "Publish to managers": a ready-made Sinhala copy for each branch (its manager) and each region (its regional manager).
 // Managers see only these copies, never the planner's figures. Manager pay stays folded into overheads, as on every print.
@@ -2846,7 +2965,7 @@ function printActuals() {
 }
 function printVariance() {
   const sc = ui.scope, n = ui.varRep;
-  const ms = perMonths('var'), doc = s => ({ title: `${varTitle(n, ms)} · ${scopeName(s)}`, meta: perLabel('var'), html: metaNotes(s, ms) + varianceReport(s, ms, n) });
+  const ms = perMonths('var'), doc = s => ({ title: `${varTitle(n, ms)} · ${scopeName(s)}`, meta: perLabel('var'), html: metaNotes(s, ms) + ([1, 4].includes(n) ? likeNote(s, ms) : '') + varianceReport(s, ms, n) });
   const docs = [doc(sc)]; if (ui.varSep && sc.kind !== 'unit') scopeUnits(sc).filter(u => ms.some(m => openIn(u, m))).forEach(u => docs.push(doc({ kind: 'unit', id: u.id })));
   printDocs(docs);
 }
@@ -2861,7 +2980,7 @@ function rankRows(sc, ms) {
   return scopeUnits(sc).map(u => {
     const got = ms.filter(m => openIn(u, m) && unitL(u, m, 'actual') && !isIncomplete(u, m));
     if (!got.length) return { u, none: true };
-    const A = sumL(got.map(m => unitL(u, m, 'actual'))), B = sumL(got.map(m => unitL(u, m, 'bp')).filter(Boolean)), rev = getV(A, 'rev'), made = A.sales + (A.supV || 0);
+    const A = sumL(got.map(m => unitL(u, m, 'actual'))), B = sumL(got.map(m => likeUnit(u, m, 'bp').L).filter(Boolean)), rev = getV(A, 'rev'), made = A.sales + (A.supV || 0);
     return { u, n: got.length, A, B, sales: A.sales, vsb: B.sales ? A.sales / B.sales - 1 : null, gpp: rev ? A.gp / rev : null, rmRs: A.rm + A.tr, rmp: rmBase(A) ? (A.rm + A.tr) / rmBase(A) : null,
       prodRs: A.prod, prodp: made ? A.prod / made : null, ssRs: A.ss, ssp: A.sales ? A.ss / A.sales : null, ohRs: A.oh + A.bm,
       ohp: rev ? (A.oh + A.bm) / rev : null, backp: rev ? A.back / rev : null, np: A.np, npp: rev ? A.np / rev : null, npb: B.n ? A.np - B.np : null };
@@ -2881,7 +3000,7 @@ VIEWS.ranking = {
     }).join('');
     const left = rows.filter(r => r.none);
     return `<div class="card"><h2>Branch ranking</h2><p class="note">${esc(scopeName(sc))} · ${perLabel('rank')} · ranked by ${esc(by[1].toLowerCase())}. Percentages: gross profit, raw material (incl. purchases from main branches), branch overheads (incl. the branch manager), back office and net profit of sales + outlet sales; production staff of everything made (own sales + outlets' sales of its goods); sales staff of own sales. Rupee rankings compare overall cost, so bigger branches rank lower; use them within similar-sized branches.</p>
-      ${left.length ? `<p class="callout warn">Not ranked (no complete actual figures for these months): ${left.map(r => esc(r.u.name)).join(', ')}.</p>` : ''}</div>${groups || '<div class="card"><p class="note">No complete actual figures for these months yet.</p></div>'}`;
+      ${left.length ? `<p class="callout warn">Not ranked (no complete actual figures for these months): ${left.map(r => esc(r.u.name)).join(', ')}.</p>` : ''}${likeNote(sc, ms)}</div>${groups || '<div class="card"><p class="note">No complete actual figures for these months yet.</p></div>'}`;
   },
 };
 'use strict';
@@ -2949,11 +3068,18 @@ function srcOptions(u, b, c) {
   return o;
 }
 const srcValue = (u, c, b) => { const s = srcOf(u, c, b); return s.how === 'main' ? 'u:' + s.from : s.how === 'small' ? s.key : s.how; };
+// The saved source can no longer be used, so the planner is using another one: say so, and let the person choose again.
+function srcStale(u, b, c) {
+  const s = (b.src || {})[c], v = srcValue(u, c, b); if (!s || s === v) return null;
+  const X = s.startsWith('u:') ? unitById(s.slice(2)) : null, now = srcOf(u, c, b);
+  const why = X ? `${X.name} can't supply this.` : s.startsWith('u:') ? 'The branch chosen before was removed.' : s === 'own' ? 'It no longer makes this itself.' : 'The kitchen chosen before was removed.';
+  return `${why} Now using: ${now.how === 'main' ? (unitById(now.from) || {}).name : (srcOptions(u, b, c).find(x => x[0] === v) || [])[1] || 'Bought outside'}.`;
+}
 function sourcesHtml(u, b) {
   const key = 'base:' + u.id, sup = u.type === 'main' ? baseSupC(u) : {}, cats = costCats(u);
   const rows = cats.map(c => {
-    const sells = u.cats.includes(c), s = srcOf(u, c, b), sv = srcValue(u, c, b), S = num(b.sales[c]), V = S + num(sup[c]);
-    const sel = sells ? `<select style="min-width:170px" id="src-${c}" data-ch="base-src" data-uid="${u.id}" data-k="${c}" ${disB()} aria-label="Source of ${esc(catById(c).name)}">${srcOptions(u, b, c).map(([v, l]) => `<option value="${v}"${v === sv ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '<span class="note">Made for others only</span>';
+    const sells = u.cats.includes(c), s = srcOf(u, c, b), sv = srcValue(u, c, b), stale = sells ? srcStale(u, b, c) : null, S = num(b.sales[c]), V = S + num(sup[c]);
+    const sel = sells ? `<select style="min-width:170px" id="src-${c}" data-ch="base-src" data-uid="${u.id}" data-k="${c}" ${disB()} aria-label="Source of ${esc(catById(c).name)}">${stale ? '<option value="" selected disabled>Choose again</option>' : ''}${srcOptions(u, b, c).map(([v, l]) => `<option value="${v}"${v === sv && !stale ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>${stale ? `<div class="note neg" style="white-space:normal;max-width:170px">${esc(stale)}</div>` : ''}` : '<span class="note">Made for others only</span>';
     if (s.how === 'main') { const rd = ((CFG().disc || {})[(unitById(s.from) || u).regionId] || {})[c], d = discOf(u, c);
       return `<tr><td>${esc(catById(c).name)}</td><td class="l">${sel}</td><td>${baseIn(key, 'sales.' + c, b.sales[c])}</td><td><input class="num" style="max-width:90px" id="bs-disc-${c}" data-ch="base" data-key="${key}" data-path="disc.${c}" data-pct="0,100" value="${isNum(b.disc[c]) ? b.disc[c] : ''}" placeholder="${isNum(rd) ? rd : 'not set'}" ${disB()} title="Empty = the region's discount"> <span class="note">% discount</span></td><td class="${d == null ? 'neg' : ''}">${d == null ? 'set a discount' : 'cost ' + pct((100 - d) / 100)}</td></tr>`; }
     return `<tr><td>${esc(catById(c).name)}</td><td class="l">${sel}</td><td>${sells ? baseIn(key, 'sales.' + c, b.sales[c]) : `<span class="note" title="Outlets' sales of its goods">outlets ${money(sup[c])}</span>`}</td><td title="${s.how === 'out' ? 'Cost of what it buys' : 'Raw material cost'} (Rs a month)">${baseIn(key, 'rm.' + c, b.rm[c])}</td><td style="white-space:nowrap">${V ? pct(num(b.rm[c]) / V) + (num(sup[c]) ? ` <span class="note" title="Of its own sales plus the outlets' sales of its goods (${money(sup[c])})">of all made</span>` : '') : '—'}</td></tr>`;
@@ -4608,7 +4734,7 @@ async function incApprAct(d) {
 
 // ---------- Staff incentives in the P&L: budget entry (first month) and month-by-month budget / actual ----------
 function incPlHtml(ym) {
-  const c = CFG(), start = c.plan.start, ib = incBudRec(), sc = ui.scope, pay = payOn(), can = !online() || isUnlocked(), d = can ? '' : 'disabled title="View only for your role"';
+  const c = CFG(), start = carryStart(), ib = incBudRec(), sc = ui.scope, pay = payOn(), can = !online() || isUnlocked(), d = can ? '' : 'disabled title="View only for your role"';
   const us = scopeUnits(sc).filter(u => !u.planned && u.type !== 'franchise');
   const types = u => INC_UNIT_TYPES(u);
   const cols = ['prod', 'sales', 'sto'], short = { prod: 'Production', sales: 'Sales & service', acc: 'Head office accountants', sto: 'Branch accountants', bm: 'Branch manager', rm: 'Regional manager', ops: 'Operations head', hr: 'HR executive', mkt: 'Marketing' };
@@ -4914,7 +5040,7 @@ async function incMgrCh(d, val, el) {
 const incCfgFor = ym => { const C = incCfgOf(ym); return C.from ? C.cfg : incCfgOf('9999-12').cfg; };
 // A month's budgeted (or planned) figures for a unit. Before the plan starts: today's base figures.
 function incPerfL(u, m, src) {
-  const start = CFG().plan.start;
+  const start = carryStart();
   if (m < start) return u.planned ? null : unitL(u, start, 'base');
   if (!openIn(u, m)) return null;
   return unitL(u, m, src === 'budget' && inBudget(m) ? 'budget' : 'plan');
@@ -4924,7 +5050,7 @@ const incGroupUnits = () => CFG().units.filter(u => regionById(u.regionId));
 function incPlanCarry(ids, m, src) {
   return Engine.m(`ipc:${src}:${ids.join(',')}:${m}`, () => {
     let carry = 0; const us = ids.map(unitById).filter(Boolean);
-    for (let k = ymAdd(CFG().plan.start, -1); k < m; k = ymAdd(k, 1)) { const x = carry + sum(us.map(u => (incPerfL(u, k, src) || {}).np || 0)); carry = x < 0 ? x : 0; }
+    for (let k = ymAdd(carryStart(), -1); k < m; k = ymAdd(k, 1)) { const x = carry + sum(us.map(u => (incPerfL(u, k, src) || {}).np || 0)); carry = x < 0 ? x : 0; }
     return carry;
   });
 }
@@ -5032,16 +5158,63 @@ function incTgtCh(d, val, el) {
   render();
 }
 /* =====================================================================
-   VAT readiness: what VAT (and SSCL) would mean, branch by branch (each branch is its own company), for the months chosen.
-   Budgets and actual P&Ls stay without VAT; this tab shows the VAT-paying scenario only.
-   Scenario record "vatsc" (operations head, directors): levers and per-branch amounts.
+   VAT readiness: what VAT (and SSCL) would mean, branch by branch, and how each branch could get ready for it.
+   Budgets and actual P&Ls stay without VAT; nothing on this tab changes any other screen.
+   Records (all shared):
+     vatsc                    the scenario: levers, options, legal companies, branches tried (super admin and directors)
+     vatm:i:<id>              one ingredient group: VAT status, share bought with a VAT invoice, supplier price, evidence
+     vatm:f:<id>              a recipe mix: each ingredient's share of the ingredient cost (%)
+     vatm:map                 product category -> recipe mix
+     vatm:c:<id>              another cost that can carry VAT (gas, packing, repairs ...)
+     vatm:b:<branch>          that branch's monthly amounts for those costs, compliance cost and savings
+     vatm:p:<branch>:<month>  invoice check: purchases and the VAT on the tax invoices actually held
+     vatm:q:<id>              an open question, its answer and who answered it
+   The vatm records can be improved by the super admin, directors, the operations head and the head office accountants.
    ===================================================================== */
-const VAT_DEF = { pass: 100, vol: 0, mix: {}, rmVat: null, gpVat: 100, elVat: 0, waVat: 100, ou: {}, newU: [], transfers: false, mode: 'thr', src: 'bp' };
+const VAT_DEF = { px: 0, el: 1, vol: null, g: 0, fx: 30, cut: 0, rms: 0, mix: {}, sup: 'now', chk: 'no', basis: 'all', transfers: true, mode: 'thr', thr: null, co: {}, newU: [], opt: {}, src: 'bp' };
 const vatSc = () => ({ ...VAT_DEF, ...clone(Store.get('vatsc') || {}) });
-const vatTax = () => { const t = CFG().tax || {}; return { rate: num(t.vatRate), thr: num(t.vatThreshold), sscl: num(t.ssclRate), ssclThr: ssclSet().min * 12 }; };
+const vatTax = sc => { const t = CFG().tax || {}; return { rate: num(t.vatRate), thr: sc && isNum(sc.thr) && sc.thr !== null ? num(sc.thr) : num(t.vatThreshold), setThr: num(t.vatThreshold), sscl: num(t.ssclRate) }; };
 const vatExempt = c => !!catById(c).vatExempt;
-const vatCanEdit = () => !online() || ['director', 'exec'].includes(myRole()); // VAT scenarios: super admin and directors
+const vatCanEdit = () => !online() || ['director', 'exec'].includes(myRole()); // the scenario: super admin and directors
+const vmCanEdit = () => !online() || ['director', 'exec', 'ops', 'accountant'].includes(myRole()); // the VAT facts: also operations head and head office accountants
 const vatMonths = () => perMonths('vat');
+
+// ---------- The register ----------
+const vmList = p => Store.keys(p).map(k => ({ id: k.slice(p.length), ...(Store.get(k) || {}) })).filter(x => !x.del).sort((a, b) => num(a.o) - num(b.o) || String(a.n || '').localeCompare(String(b.n || '')));
+const vmIngs = () => Engine.m('vm:i', () => vmList('vatm:i:'));
+const vmIng = id => Engine.m('vm:iById', () => Object.fromEntries(vmIngs().map(x => [x.id, x])))[id];
+const vmProfs = () => Engine.m('vm:f', () => vmList('vatm:f:'));
+const vmProf = id => vmProfs().find(x => x.id === id);
+const vmMap = () => Store.get('vatm:map') || {};
+const vmCosts = () => Engine.m('vm:c', () => vmList('vatm:c:'));
+const vmQs = () => vmList('vatm:q:');
+const vmLoaded = () => vmIngs().length > 0 && vmProfs().length > 0;
+const VM_ST = { std: 'Taxable 18%', chk: 'To confirm', ex: 'Exempt' };
+const VM_EV = { est: 'Estimate', quo: 'Supplier quote', inv: 'Invoice seen' };
+// Buying from a VAT-registered supplier at a VAT-inclusive price p% above today's: per Rs 100 bought today, pay 100 + p and claim back
+// (100 + p) x rate / (100 + rate). Worth it only while p is below the VAT rate.
+const vmF = () => { const r = vatTax().rate / 100; return r / (1 + r); };
+const vmGain = p => (1 + num(p) / 100) * vmF() - num(p) / 100;
+// One item (ingredient or cost): share of today's cost that gives a claim, and the extra price paid to get it.
+// sup 'now' = invoices we get today; 'plan' = after switching (only where the switch pays). Items "to confirm" count only when chk = 'yes'.
+function vmItem(x, sup, chk) {
+  if (!x || x.st === 'ex' || (x.st === 'chk' && chk !== 'yes')) return { inp: 0, prem: 0 };
+  const f = vmF(), now = clampP(x.now), more = sup === 'plan' && vmGain(x.prem) > 0 ? Math.max(0, clampP(x.plan) - now) : 0, p = num(x.prem) / 100;
+  return { inp: now * f + more * (1 + p) * f, prem: more * p };
+}
+const clampP = v => Math.min(100, Math.max(0, num(v))) / 100;
+// A product category: input VAT and extra price as a share of its raw material cost, from its recipe mix.
+function vmCat(c, sup, chk) {
+  return Engine.m(`vm:cat:${c}:${sup}:${chk}`, () => {
+    const pf = vmProf(vmMap()[c]);
+    if (!pf) return { inp: num(catById(c).inputVat) / 100 * vmF(), prem: 0, none: true }; // no recipe mix: the category's input VAT % in Set-up
+    const T = sum(Object.values(pf.w || {}).map(num)) || 1; let inp = 0, prem = 0;
+    for (const [i, w] of Object.entries(pf.w || {})) { const y = vmItem(vmIng(i), sup, chk), s = num(w) / T; inp += s * y.inp; prem += s * y.prem; }
+    return { inp, prem };
+  });
+}
+// Invoice checks of a branch: VAT on the tax invoices held / raw material purchases. Used in place of the "today" estimate once there is one.
+const vmEv = uid => Engine.m('vm:ev:' + uid, () => { const L = Store.keys(`vatm:p:${uid}:`).map(k => Store.get(k)).filter(x => x && num(x.tot) > 0 && isNum(x.vat)); return L.length ? { n: L.length, tot: sum(L.map(x => num(x.tot))), vat: sum(L.map(x => num(x.vat))), k: sum(L.map(x => num(x.vat))) / sum(L.map(x => num(x.tot))) } : null; });
 
 // ---------- Which figures ----------
 // Scenario months: the budget (plan where no budget) or complete actuals. Threshold test: complete actuals, else budget / plan, else base figures.
@@ -5062,23 +5235,39 @@ function vatHistL(u, ym) {
     return B && isNum(h) && B.sales ? scaleL(B, +h / B.sales) : B;
   });
 }
-const vatTaxable = (L, tr) => !L ? 0 : sum(Object.entries(L.salesC).filter(([c]) => !vatExempt(c)).map(([, v]) => v)) + (tr ? sum(Object.entries(L.osalesC || {}).filter(([c]) => !vatExempt(c)).map(([, v]) => v)) : 0);
-const vatTurnover = (L, tr) => !L ? 0 : L.sales + (tr ? L.osales || 0 : 0);
-// Registered from the first month in which: the last 12 months' taxable sales pass the annual threshold, or the last 3 months the quarterly one,
-// or the next 12 months (budget / plan) are expected to pass it (the law also requires registration when crossing is likely).
-function vatRegFrom(u, ms, sc, T) {
-  const win = (m, from, n) => Array.from({ length: n }, (_, i) => vatHistL(u, ymAdd(m, from + i)));
-  const past = m => win(m, -11, 12), next = m => win(m, 0, 12);
-  const r12 = sum(past(ms[ms.length - 1]).map(L => vatTaxable(L, sc.transfers))), f12 = sum(next(ms[0]).map(L => vatTaxable(L, sc.transfers)));
-  if (sc.mode === 'all') return { vat: ms[0], sscl: ms[0], r12, f12 };
-  let vat = null, sscl = null;
-  for (const m of ms) {
-    const P = past(m), N = next(m), tx = P.map(L => vatTaxable(L, sc.transfers)), to = P.map(L => vatTurnover(L, sc.transfers));
-    const y = sum(tx), q = sum(tx.slice(-3)), yN = sum(N.map(L => vatTaxable(L, sc.transfers))), yS = sum(to), qS = sum(to.slice(-3)), ySN = sum(N.map(L => vatTurnover(L, sc.transfers)));
-    if (!vat && T.thr > 0 && (y > T.thr || q > T.thr / 4 || yN > T.thr)) vat = m;
-    if (!sscl && T.ssclThr > 0 && (yS > T.ssclThr || qS > T.ssclThr / 4 || ySN > T.ssclThr)) sscl = m;
+// ---------- Legal companies and the threshold ----------
+// The threshold belongs to a company, not a branch. Each branch is its own company unless the scenario puts branches together.
+const vatCo = (sc, uid) => String((sc.co || {})[uid] || '').trim().toLowerCase() || 'u:' + uid;
+// Sales to other branches that are other companies (goods moved inside one company are not a sale).
+function vatExtO(u, L, sc, get) {
+  const o = { ...(L.osalesC || {}) }; if (!Object.keys(sc.co || {}).length) return o;
+  const co = vatCo(sc, u.id);
+  for (const b of CFG().units) { if (b.id === u.id || vatCo(sc, b.id) !== co) continue; const X = get(b); if (X) for (const [c, v] of Object.entries(X.trC || {})) if ((X.trFromC || {})[c] === u.id) o[c] = Math.max(0, (o[c] || 0) - v); }
+  return o;
+}
+// One month's sales that count: basis 'all' = exempt goods (bread) included, 'tax' = taxable only; tr = with sales to other companies.
+const vatCount = (u, ym, basis, tr, sc) => Engine.m(`vc:${u.id}:${ym}:${basis}:${tr}:${JSON.stringify(sc.co || {})}:${u.isNew ? JSON.stringify(u.cfg) : ''}`, () => {
+  const L = vatHistL(u, ym); if (!L) return 0;
+  const pick = o => sum(Object.entries(o || {}).filter(([c]) => basis === 'all' || !vatExempt(c)).map(([, v]) => v));
+  return pick(L.salesC) + (tr ? pick(vatExtO(u, L, sc, b => vatHistL(b, ym))) : 0);
+});
+// Registered from the first month in which the company's last 12 months pass the annual threshold, or the last 3 months a quarter of it,
+// or the next 12 months (budget / plan, then base figures) are expected to pass it.
+function vatRegs(all, ms, sc, T, G = {}) {
+  const cos = {}; all.forEach(u => { (cos[vatCo(sc, u.id)] = cos[vatCo(sc, u.id)] || []).push(u); });
+  const out = {}, cur = ms[0];
+  for (const list of Object.values(cos)) {
+    const at = (m, basis = sc.basis, tr = sc.transfers) => sum(list.map(u => vatCount(u, m, basis, tr, sc) * (m >= cur ? (isNum(G[u.id]) ? G[u.id] : 1 + num(sc.g) / 100) : 1)));
+    const span = (m, from, n) => sum(Array.from({ length: n }, (_, i) => at(ymAdd(m, from + i))));
+    const r12 = span(ms[ms.length - 1], -11, 12), f12 = span(cur, 0, 12); let vat = sc.mode === 'all' ? cur : null, why = '';
+    if (!vat && sc.mode === 'thr' && T.thr > 0) for (const m of ms) {
+      const y = span(m, -11, 12), q = span(m, -2, 3), n = span(m, 0, 12);
+      if (y > T.thr || q > T.thr / 4 || n > T.thr) { vat = m; why = y > T.thr ? 'the last 12 months pass the yearly limit' : q > T.thr / 4 ? 'three months pass the quarterly limit' : 'the next 12 months are expected to pass the yearly limit'; break; }
+    }
+    const p12 = span(cur, -12, 12), pq = Math.max(...Array.from({ length: 10 }, (_, i) => span(cur, -12 + i, 3)));
+    list.forEach(u => { out[u.id] = { vat, why, r12, f12, p12, pq, n: list.length }; });
   }
-  return { vat, sscl, r12, f12 };
+  return out;
 }
 // New branches tried in the scenario (not saved in the plan): benchmark ratios on the sales entered.
 function vatNewUnits(sc, scope) {
@@ -5093,161 +5282,369 @@ function vatNewUnits(sc, scope) {
 }
 
 // ---------- One branch, one month ----------
-// Prices: "% passed on" raises VAT-able prices by that share of VAT; customers buy "volume loss %" less of them. What isn't passed on is
-// absorbed: the old price now includes VAT (Rs 100 → Rs 84.75 kept at 18%). Input VAT is recovered on raw materials (category input VAT %),
-// gas & packing, water, electricity and other VAT-able purchases, in proportion to taxable sales (exempt sales such as bread recover none).
-function vatMonth(u, L, ym, reg, ssclOn, sc, T, supReg) {
-  const r = T.rate / 100, f = r / (1 + r), pass = num(sc.pass) / 100, vol = num(sc.vol) / 100, o = { u, ym, reg, ssclOn };
-  const S = L.sales, mixF = c => 1 + num((sc.mix || {})[c]) / 100;
-  const raw = Object.fromEntries(Object.entries(L.salesC).map(([c, v]) => [c, v * mixF(c)])), k = sum(Object.values(raw)) ? S / sum(Object.values(raw)) : 1;
-  let net = 0, out = 0, volS = 0, taxS = 0; const byCat = {}, rm1 = {};
+// Registered: 18/118 of the money taken for taxable goods is VAT. A price rise (px %) brings in more but loses customers (el % of volume for
+// each 1%). Growth (g %) scales everything sold; fixed costs rise by fx % of the growth. Input VAT comes from the register: raw materials by
+// recipe mix, other costs by their own share. Goods for exempt sales (bread) give no claim. VAT charged to another branch's company is
+// passed on; that branch recovers it only if it is registered itself.
+const vatFixed = L => L.branchExp + L.prod + L.ss + L.inc + L.oh + L.bm + L.xo + L.back + (L.fin || 0);
+function vatMonth(u, L, ym, reg, sc, T, supReg, G) {
+  const r = T.rate / 100, f = r / (1 + r), px = reg ? num(sc.px) / 100 : 0, lost = reg ? Math.min(1, isNum(sc.vol) && sc.vol !== null ? num(sc.vol) / 100 : px * num(sc.el)) : 0, o = { u, ym, reg };
+  const S = L.sales, os = L.osales || 0, raw = Object.fromEntries(Object.entries(L.salesC).map(([c, v]) => [c, v * (1 + num((sc.mix || {})[c]) / 100)])), k = sum(Object.values(raw)) ? S / sum(Object.values(raw)) : 1;
+  const save = reg ? 1 - num(sc.rms) / 100 : 1, own = c => { const a = L.salesC[c] || 0, b = (L.supC || {})[c] || 0; return a + b ? a / (a + b) : 1; };
+  let net = 0, out = 0, volS = 0, taxS = 0; const byCat = {}, rmOwn = {}, rmSup = {}, vfC = {};
   for (const [c, v0] of Object.entries(raw)) {
-    const s0 = v0 * k, tx = !vatExempt(c);
-    let n = s0, vf = 1, ov = 0;
-    if (reg && tx) { vf = 1 - vol; const rec = s0 * (1 + r * pass) * vf; n = rec / (1 + r); ov = rec - n; }
-    byCat[c] = { s0, net: n, out: ov, tx }; net += n; out += ov; volS += s0 * vf; if (tx) taxS += n;
-    const share = (L.salesC[c] || 0) ? s0 / L.salesC[c] : 1; rm1[c] = ((L.rmC || {})[c] || 0) * share * vf;
+    const s0 = v0 * k, tx = !vatExempt(c), vf = G * (tx ? 1 - lost : 1), money = s0 * vf * (tx ? 1 + px : 1), n = reg && tx ? money / (1 + r) : money;
+    byCat[c] = { s0, net: n, out: money - n, tx }; net += n; out += money - n; volS += s0 * vf; if (tx) taxS += n;
+    vfC[c] = (L.salesC[c] ? s0 / L.salesC[c] : 1) * vf;
   }
-  for (const c of Object.keys(L.rmC || {})) if (!(c in rm1)) rm1[c] = L.rmC[c]; // goods made only for outlets
-  // transfers to outlets (main branch): VAT charged on top of the transfer price, collected from the outlet
-  let trOut = 0; if (reg && sc.transfers) for (const [c, v] of Object.entries(L.osalesC || {})) if (!vatExempt(c)) trOut += v * r;
-  out += trOut;
-  const turnover = net + (sc.transfers ? L.osales || 0 : 0), taxShare = turnover ? (taxS + (sc.transfers ? sum(Object.entries(L.osalesC || {}).filter(([c]) => !vatExempt(c)).map(([, v]) => v)) : 0)) / turnover : 0;
-  const volR = S ? volS / S : 1;
-  // input VAT (recovered only when registered)
-  const inp = { rm: 0, gp: 0, el: 0, wa: 0, oth: 0, tr: 0 }, ou = (sc.ou || {})[u.id] || {};
+  for (const [c, v] of Object.entries(L.rmC || {})) { const a = own(c), has = c in vfC; rmOwn[c] = has ? v * a * vfC[c] * save : 0; rmSup[c] = has ? v * (1 - a) * G * save : v * G * save; }
+  const ext = vatExtO(u, L, sc, b => vatL(b, ym, sc.src)), extTax = sc.transfers ? sum(Object.entries(ext).filter(([c]) => !vatExempt(c)).map(([, v]) => v * G)) : 0, trOut = reg ? extTax * r : 0;
+  const volR = S + os ? (volS + os * G) / (S + os) : G, turn = net + (sc.transfers ? os * G : 0), taxShare = turn ? Math.min(1, (taxS + extTax) / turn) : 0;
+  const inp = { rm: 0, oth: 0, tr: 0 }, byCost = {}; let prem = 0;
   if (reg) {
-    for (const [c, v] of Object.entries(rm1)) {
-      if (vatExempt(c)) continue;
-      const own = (L.salesC[c] || 0), sup = (L.supC || {})[c] || 0, part = sc.transfers ? 1 : own + sup ? own / (own + sup) : 1;
-      const pc = isNum(sc.rmVat) && sc.rmVat !== null ? num(sc.rmVat) : num(catById(c).inputVat);
-      inp.rm += v * part * pc / 100 * f;
+    const ev = sc.sup === 'now' ? vmEv(u.id) : null;
+    for (const c of Object.keys(L.rmC || {})) {
+      const y = vmCat(c, sc.sup, sc.chk), all = rmOwn[c] + rmSup[c]; prem += all * y.prem;
+      if (!vatExempt(c)) inp.rm += (rmOwn[c] + (sc.transfers ? rmSup[c] : 0)) * (ev ? ev.k : y.inp);
     }
-    inp.gp = L.gaspack * volR * num(sc.gpVat) / 100 * f * taxShare;
-    inp.el = num(ou.el) * num(sc.elVat) / 100 * f * taxShare; inp.wa = num(ou.wa) * num(sc.waVat) / 100 * f * taxShare; inp.oth = num(ou.oth) * f * taxShare;
+    const B = Store.get('vatm:b:' + u.id) || {};
+    for (const x of vmCosts()) { const a = isNum(x.share) ? L.gaspack * volR * num(x.share) / 100 : num((B.a || {})[x.id]), y = vmItem(x, sc.sup, sc.chk); prem += a * y.prem; byCost[x.id] = a * y.inp * taxShare; inp.oth += byCost[x.id]; }
+    o.comp = num(B.comp); o.sav = num(B.sav);
+  } else { o.comp = 0; o.sav = 0; }
+  let trCost = 0, dTr = 0;
+  for (const [c, v] of Object.entries(L.trC || {})) {
+    const w = v * (c in vfC ? vfC[c] : G); dTr += w - v; const X = (L.trFromC || {})[c];
+    if (sc.transfers && !vatExempt(c) && supReg(X, ym) && vatCo(sc, X) !== vatCo(sc, u.id)) { if (reg) inp.tr += w * r; else trCost += w * r; }
   }
-  // purchases from a main branch that charges VAT: recovered if this branch is registered, otherwise an extra cost
-  let trCost = 0;
-  if (sc.transfers) for (const [c, v] of Object.entries(L.trC || {})) { const X = (L.trFromC || {})[c]; if (!vatExempt(c) && supReg(X, ym)) { if (reg) inp.tr += v * r; else trCost += v * r; } }
-  const input = sum(Object.values(inp));
-  o.S = S; o.net = net; o.out = out; o.trOut = trOut; o.inp = inp; o.input = input; o.vat = reg ? out - input : 0; o.byCat = byCat;
-  o.dRm = sum(Object.values(rm1)) - L.rm; o.dVar = (L.wastage + L.gaspack) * (volR - 1); o.trCost = trCost;
-  o.sscl0 = L.sscl || 0; o.sscl = ssclOf(Object.fromEntries(Object.entries(byCat).map(([c, x]) => [c, x.net])), ym); o.ssclOn = o.sscl > 0; // today's SSCL, and SSCL on the sales after VAT
-  o.comp = reg ? num(ou.comp) : 0; o.sav = reg ? num(ou.sav) : 0;
-  // profit: revenue now net of VAT, costs follow volume, input VAT recovered (it was a cost before), plus SSCL and compliance
+  const input = inp.rm + inp.oth + inp.tr; out += trOut;
+  Object.assign(o, { S, net, out, trOut, inp, byCost, input, vat: reg ? out - input : 0, byCat, trCost, prem, dOs: os * (G - 1) });
+  o.dRm = sum(Object.values(rmOwn)) + sum(Object.values(rmSup)) - L.rm + dTr; o.dVar = (L.wastage + L.gaspack) * (volR - 1); o.fixed = vatFixed(L); o.dFix = o.fixed * (Math.max(0, G - 1) * num(sc.fx) / 100 - (reg ? num(sc.cut) / 100 : 0));
+  o.sscl0 = L.sscl || 0; o.sscl = ssclOf(Object.fromEntries(Object.entries(byCat).map(([c, x]) => [c, x.net])), ym); o.ssclOn = o.sscl > 0;
   o.pbt0 = L.pbt; o.np0 = L.np;
-  o.pbt1 = L.pbt + (net - S) - o.dRm - o.dVar + (reg ? input - inp.tr : 0) - trCost + o.sscl0 - o.sscl - o.comp + o.sav;
+  o.pbt1 = L.pbt + (net - S) + o.dOs - o.dRm - o.dVar - o.dFix - prem + (input - inp.tr) - trCost + o.sscl0 - o.sscl - o.comp + o.sav;
   o.np1 = o.pbt1 - Math.max(0, o.pbt1) * num(CFG().tax.corp) / 100;
   return o;
 }
-// ---------- A scope over the months chosen ----------
-function vatRun(scope) {
-  const sc = vatSc(), T = vatTax(), ms = vatMonths();
-  return Engine.m(`vat:${JSON.stringify(scope)}:${ms.join(',')}`, () => {
+// ---------- A scope over the months chosen, for any set of levers ----------
+const VAT_SUMS = ['S', 'net', 'out', 'trOut', 'input', 'vat', 'sscl', 'sscl0', 'comp', 'sav', 'trCost', 'prem', 'dRm', 'dVar', 'dFix', 'dOs', 'fixed', 'pbt0', 'pbt1', 'np0', 'np1'];
+function vatRun(scope, sc = vatSc(), G = null, force = null) {
+  const T = vatTax(sc), ms = vatMonths();
+  return Engine.m(`vat:${JSON.stringify(scope)}:${ms.join(',')}:${JSON.stringify({ ...sc, opt: 0 })}:${JSON.stringify(G)}:${force}`, () => {
     const all = [...CFG().units, ...vatNewUnits(sc, { kind: 'group' })]; // franchises: other owners' businesses, left out of the table (still buyers)
-    const regOf = Object.fromEntries(all.map(u => [u.id, vatRegFrom(u, ms, sc, T)]));
-    const supReg = (id, ym) => { const x = regOf[id]; return !!(x && x.vat && x.vat <= ym); };
+    const regOf = Engine.m(`vreg:${ms.join(',')}:${JSON.stringify([sc.basis, sc.transfers, sc.co, sc.mode, sc.g, T.thr, sc.newU, G])}`, () => vatRegs(all, ms, sc, T, G || {}));
+    const isReg = (id, ym) => { if (id === force) return true; const x = regOf[id]; return !!(x && x.vat && x.vat <= ym); };
     const ids = new Set([...scopeUnits(scope).map(u => u.id), ...vatNewUnits(sc, scope).map(u => u.id)]);
     const rows = all.filter(u => ids.has(u.id) && u.type !== 'franchise').map(u => {
-      const R = regOf[u.id], mo = ms.map(m => { const L = vatL(u, m, sc.src); return L ? vatMonth(u, L, m, !!(R.vat && R.vat <= m), !!(R.sscl && R.sscl <= m), sc, T, supReg) : null; }).filter(Boolean);
-      const t = k => sum(mo.map(x => typeof x[k] === 'number' ? x[k] : 0)), ti = k => sum(mo.map(x => x.inp[k]));
-      return { u, R, mo, n: mo.length, S: t('S'), net: t('net'), out: t('out'), trOut: t('trOut'), input: t('input'), vat: t('vat'), sscl: t('sscl'), sscl0: t('sscl0'), comp: t('comp'), sav: t('sav'), trCost: t('trCost'), dRm: t('dRm'), dVar: t('dVar'),
-        inp: { rm: ti('rm'), gp: ti('gp'), el: ti('el'), wa: ti('wa'), oth: ti('oth'), tr: ti('tr') }, pbt0: t('pbt0'), pbt1: t('pbt1'), np0: t('np0'), np1: t('np1'), pays: mo.some(x => x.reg), ssclPays: mo.some(x => x.ssclOn) };
+      const g = G && isNum(G[u.id]) ? G[u.id] : 1 + num(sc.g) / 100;
+      const mo = ms.map(m => { const L = vatL(u, m, sc.src); return L ? vatMonth(u, L, m, isReg(u.id, m), sc, T, isReg, g) : null; }).filter(Boolean);
+      const row = { u, R: regOf[u.id], mo, n: mo.length, inp: {}, byCost: {}, pays: mo.some(x => x.reg), ssclPays: mo.some(x => x.ssclOn) };
+      VAT_SUMS.forEach(k => { row[k] = sum(mo.map(x => num(x[k]))); }); ['rm', 'oth', 'tr'].forEach(k => { row.inp[k] = sum(mo.map(x => x.inp[k])); });
+      vmCosts().forEach(x => { row.byCost[x.id] = sum(mo.map(m => num(m.byCost[x.id]))); });
+      return row;
     }).filter(r => r.n);
     return { rows, ms, sc, T };
   });
 }
+// One branch on its own: average month, VAT-registered or not, with the levers given. m = its size against the plan (1 = as planned).
+const VAT_PLAIN = { px: 0, vol: null, g: 0, cut: 0, rms: 0, mix: {} };
+function vatOne(u, reg, over = {}, m = 1) {
+  const sc = { ...vatSc(), ...VAT_PLAIN, mode: 'thr', ...over }, X = vatRun({ kind: 'unit', id: u.id }, reg ? sc : { ...sc, mode: 'none' }, { [u.id]: m * (1 + num(over.g) / 100) }, reg ? u.id : null).rows.find(r => r.u.id === u.id);
+  return X ? { X, np: X.np1 / X.n, pbt: X.pbt1 / X.n, vat: X.vat / X.n, S: X.S / X.n * m } : null;
+}
+function vatSolve(fn, lo, hi) { // the first point where fn turns from below zero to zero or more
+  if (fn(lo) >= 0) return lo; const N = 12; let a = lo;
+  for (let i = 1; i <= N; i++) { let b = lo + (hi - lo) * i / N; if (fn(b) >= 0) { for (let j = 0; j < 11; j++) { const c = (a + b) / 2; if (fn(c) >= 0) b = c; else a = c; } return b; } a = b; }
+  return null;
+}
+// What a branch needs before VAT stops hurting. Everything is per average month, compared with today's profit.
+function vatNeeds(u) {
+  const sc = vatSc();
+  return Engine.m(`vneed:${u.id}:${vatMonths().join(',')}:${JSON.stringify({ ...sc, opt: 0 })}`, () => {
+    const t = vatOne(u, false), A = vatOne(u, true, { sup: 'now' }), B = vatOne(u, true, { sup: 'plan' }); if (!t || !A || !B) return null;
+    const p0 = t.X.pbt0 / t.X.n, F = t.X.fixed / t.X.n, gap = over => { const x = vatOne(u, true, { sup: 'plan', ...over }); return x.pbt - p0; };
+    const px = vatSolve(v => gap({ px: v }), 0, 30), g = vatSolve(v => gap({ g: v }), 0, 300), cut = F ? Math.max(0, (p0 - B.pbt) / F * 100) : null;
+    const T = vatTax(sc), cnt = vatRegs([...CFG().units, ...vatNewUnits(sc, { kind: 'group' })], vatMonths(), { ...sc, g: 0 }, T)[u.id], mt = cnt && cnt.f12 ? T.thr / cnt.f12 : null;
+    let zone = null;
+    if (mt) { const top = vatOne(u, false, {}, mt), m = vatSolve(v => vatOne(u, true, { sup: 'plan' }, v).pbt - top.pbt, mt * 1.0001, mt * 4); zone = { mt, m, from: top.S, to: m ? vatOne(u, true, { sup: 'plan' }, m).S : null, top: top.pbt }; }
+    return { p0, A, B, F, px, g, cut, zone, S: t.S, cnt, T };
+  });
+}
+
+// ---------- Options compared ----------
+const VAT_OPTS = [
+  { id: 'cap', n: 'Stay below the limit', d: 'Branches over the limit are held just under it: no VAT, no growth.', fix: { sup: 'now', px: 0, g: 0, cut: 0 }, cap: true },
+  { id: 'reg', n: 'Pay VAT, change nothing', d: 'Same prices, same suppliers: the worst case.', fix: { sup: 'now' }, def: { px: 0, g: 0, cut: 0 } },
+  { id: 'sup', n: 'Pay VAT + registered suppliers', d: 'Same prices; buy with VAT invoices wherever it pays.', fix: { sup: 'plan' }, def: { px: 0, g: 0, cut: 0 } },
+  { id: 'price', n: '… + a price rise', d: 'A small rise on taxable goods, losing some customers.', fix: { sup: 'plan' }, def: { px: 5, g: 0, cut: 0 } },
+  { id: 'grow', n: '… + growth', d: 'Prices held; more sales spread the fixed costs.', fix: { sup: 'plan' }, def: { px: 0, g: 25, cut: 0 } },
+  { id: 'all', n: '… + price, growth and savings', d: 'All three together, each in a smaller dose.', fix: { sup: 'plan' }, def: { px: 5, g: 25, cut: 5 } },
+  { id: 'mkt', n: 'Every baker pays VAT', d: 'If the limit falls and competitors charge VAT too: prices rise by the full VAT, few customers lost.', fix: { sup: 'plan', mode: 'all' }, def: { px: 18, g: 0, cut: 0, el: 0.1 } },
+];
+const vatOptSc = (o, sc) => ({ ...sc, ...VAT_PLAIN, ...(o.def || {}), ...((sc.opt || {})[o.id] || {}), ...o.fix });
+function vatOptRun(o, sc, scope) {
+  const s = vatOptSc(o, sc), T = vatTax(s), all = [...CFG().units, ...vatNewUnits(s, { kind: 'group' })], R = vatRegs(all, vatMonths(), { ...s, g: 0 }, T), G = {};
+  if (!o.cap) { all.forEach(u => { G[u.id] = R[u.id] && R[u.id].vat ? 1 + num(s.g) / 100 : 1; }); return vatRun(scope, { ...s, g: 0 }, G); } // growth only where VAT is paid, so the comparison shows VAT, not growth elsewhere
+  all.forEach(u => { const x = R[u.id]; G[u.id] = x && x.f12 > T.thr * .98 ? T.thr * .98 / x.f12 : 1; });
+  return vatRun(scope, { ...s, mode: 'none' }, G);
+}
 
 // ---------- Screen ----------
-function vatMain() {
-  const sc = vatSc(), T = vatTax(), X = vatRun(ui.scope), rows = X.rows, ms = X.ms, ed = vatCanEdit(), d = ed ? '' : 'disabled';
-  const pay = rows.filter(r => r.pays), tot = (list, k) => sum(list.map(r => r[k]));
-  const chg = tot(rows, 'np1') - tot(rows, 'np0');
-  const head = `<div class="card"><header><h2>VAT readiness · ${esc(scopeName(ui.scope))} · ${ms.length === 1 ? monthLabel(ms[0]) : `${monthLabel(ms[0])} – ${monthLabel(ms[ms.length - 1])}`}</h2></header>
-    <div class="btns">${perPicker('vat', 'Months')}${seg('vat-src', sc.src, [['bp', 'Budget'], ['actual', 'Actuals']])}
-      <label class="tick"><input type="checkbox" data-ch="vat-f" data-f="transfers" ${sc.transfers ? 'checked' : ''} ${d}> Include sales to other branches (transfers)</label>
-      ${seg('vat-mode', sc.mode, [['thr', 'Branches over the threshold'], ['all', 'All branches registered']])}</div>
-    <p class="note" style="margin-top:6px">VAT ${T.rate}% · threshold Rs ${full(T.thr)} a year (Rs ${full(T.thr / 4)} a quarter) of taxable sales · SSCL ${T.sscl}% on ${ssclSet().trade}% of trading and ${ssclSet().other}% of other sales, for branches over Rs ${full(ssclSet().min)} a month — from Set-up › Tax. Each branch is its own company, with its own threshold. Exempt categories (VAT exempt in Set-up, e.g. bread) carry no VAT and don't count towards the threshold. ${sc.transfers ? 'Sales to other branches are included: the selling branch charges VAT on them, and the buying branch recovers it only if it is registered itself.' : 'Sales to other branches are left out, and so is the input VAT on the raw materials for them.'} Budgets and P&Ls elsewhere stay without VAT.</p></div>`;
-  const kpi = `<div class="kpis" style="border:0;margin:0 0 12px"><div class="kpi"><div class="lab">Branches paying VAT</div><div class="v">${pay.length} of ${rows.length}</div><div class="sub">${rows.filter(r => r.ssclPays).length} paying SSCL</div></div>
-    <div class="kpi"><div class="lab">Net VAT payable</div><div class="v">${money(tot(pay, 'vat'))}</div><div class="sub">output ${money(tot(pay, 'out'))} − input ${money(tot(pay, 'input'))}</div></div>
-    <div class="kpi"><div class="lab">SSCL</div><div class="v">${money(tot(rows, 'sscl'))}</div><div class="sub">compliance ${money(tot(rows, 'comp'))} · savings ${money(tot(rows, 'sav'))}</div></div>
-    <div class="kpi"><div class="lab">Net profit: today → with VAT</div><div class="v ${chg < 0 ? 'neg' : ''}" style="font-size:17px">${money(tot(rows, 'np0'))} → ${money(tot(rows, 'np1'))}</div><div class="sub">${chg < 0 ? '−' : '+'}${money(Math.abs(chg)).replace('Rs ', 'Rs ')} (paying branches: ${money(tot(pay, 'np1') - tot(pay, 'np0'))})</div></div></div>`;
-  const line = r => { const ch = r.np1 - r.np0; return `<tr${ui.vatSel === r.u.id ? ' class="sel"' : ''}><td><button class="linkbtn" data-act="vat-sel" data-id="${esc(r.u.id)}">${esc(r.u.name)}</button></td><td>${rs(r.R.r12)}</td><td>${rs(r.R.f12)}</td>
-    <td>${r.pays ? `<span class="pill bad">Pays VAT${r.R.vat && r.R.vat > ms[0] ? ' from ' + monthLabel(r.R.vat) : ''}</span>` : '<span class="pill good">Below threshold</span>'}${r.ssclPays ? ' <span class="pill warn">SSCL</span>' : ''}</td>
-    <td>${rs(r.S)}</td><td>${rs(r.net)}</td><td>${rs(r.out)}</td><td>${rs(r.input)}</td><td class="dt">${rs(r.vat)}</td><td>${rs(r.sscl)}</td><td>${rs(r.comp - r.sav)}</td><td>${rs(r.trCost)}</td><td>${rs(r.np0)}</td><td>${rs(r.np1)}</td><td class="${ch < -0.5 ? 'incb' : ch > 0.5 ? 'incg' : ''}">${rs(ch)}</td></tr>`; };
-  const trow = (label, list) => `<tr class="total"><td>${label}</td><td></td><td></td><td></td>${['S', 'net', 'out', 'input', 'vat', 'sscl'].map(k => `<td>${rs(tot(list, k))}</td>`).join('')}<td>${rs(tot(list, 'comp') - tot(list, 'sav'))}</td><td>${rs(tot(list, 'trCost'))}</td><td>${rs(tot(list, 'np0'))}</td><td>${rs(tot(list, 'np1'))}</td><td>${rs(tot(list, 'np1') - tot(list, 'np0'))}</td></tr>`;
-  const table = `<div class="card"><h2>Branch by branch</h2><p class="note">A branch pays VAT from the month its taxable sales of the last 12 months pass the threshold (or a quarter passes the quarterly one), or when the next 12 months are expected to pass it. Actuals are used where complete, otherwise budget / plan, otherwise base figures. Last 12 months: up to ${monthLabel(ms[ms.length - 1])}; next 12 months: from ${monthLabel(ms[0])}. Net profit is after corporate tax.</p>
-    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Taxable sales, last 12 months</th><th>Taxable sales, next 12 months</th><th>VAT</th><th>Sales today</th><th>Sales after VAT (net)</th><th>Output VAT</th><th>Input VAT</th><th>Net VAT payable</th><th>SSCL</th><th>Compliance cost − savings</th><th>VAT on purchases from branches (cost)</th><th>Net profit today</th><th>Net profit with VAT</th><th>Change</th></tr></thead>
-    <tbody>${rows.map(line).join('')}${trow(`VAT-paying branches (${pay.length})`, pay)}${trow(`All branches (${rows.length})`, rows)}</tbody></table></div></div>`;
-  const sel = rows.find(r => r.u.id === ui.vatSel);
-  return head + kpi + table + (sel ? vatDetail(sel, X) : '') + vatInputsCard(rows, d) + (ui.scope.kind === 'region' ? vatNewCard(sc, d) : '') + vatPlCard(rows, pay);
+const VAT_TABS = [['sum', 'Where we stand'], ['opt', 'Options compared'], ['be', 'Break-even by branch'], ['ing', 'Ingredients & suppliers'], ['mix', 'Recipe mixes'], ['cost', 'Other costs'], ['inv', 'Invoice check'], ['q', 'Open questions'], ['work', 'Monthly working']];
+const VAT_LISTS = ['ing', 'mix', 'cost', 'inv', 'q']; // training copy: these open even while the register is empty, so it can be filled in
+const vatTab = () => ui.vatTab || 'sum';
+const vmWho = x => x && x.by ? `<small class="note">${esc(String(x.by).split('@')[0])} · ${esc(String(x.at || '').slice(0, 10))}</small>` : '';
+const vatK = v => v == null || !isFinite(v) ? '—' : Math.abs(v) < 500 ? '0' : (v < 0 ? '−' : '') + Math.round(Math.abs(v) / 1000).toLocaleString('en-US') + 'k';
+const vatChg = v => `<td class="${v < -500 ? 'incb' : v > 500 ? 'incg' : ''}">${v > 500 ? '+' : ''}${vatK(v)}</td>`;
+const vatNarrow = () => window.innerWidth <= 900; // phones: the settings go below the figures
+function vatMain() { const l = vatNarrow() ? vatLeverHtml() : null; return vatPage() + (l ? `<div class="card levers">${l}</div>` : ''); }
+function vatPage() {
+  const t = vatTab(), sc = vatSc(), head = `<div class="card"><header><h2>VAT readiness · ${esc(scopeName(ui.scope))}</h2></header><div class="btns" style="flex-wrap:wrap">${seg('vat-tab', t, VAT_TABS).replace('class="seg"', 'class="seg" style="flex-wrap:wrap"')}</div>
+    ${['sum', 'opt', 'be', 'work'].includes(t) ? `<div class="btns" style="margin-top:8px;flex-wrap:wrap">${perPicker('vat', 'Months')}${seg('vat-src', sc.src, [['bp', 'Budget'], ['actual', 'Actuals']])}</div>` : ''}</div>`;
+  if (!vmLoaded() && !VAT_LISTS.includes(t)) return head + '<div class="callout warn">There is no ingredient list yet, so raw materials use the input VAT % of each category in Set-up. To use the other pages, add ingredients under "Ingredients &amp; suppliers", then a mix under "Recipe mixes".</div>' + vatWork(sc);
+  return head + ({ sum: vatSum, opt: vatOptCard, be: vatBe, ing: vatIngCard, mix: vatMixCard, cost: vatCostCard, inv: vatInvCard, q: vatQCard, work: vatWork }[t] || vatSum)(sc);
+}
+// ---- Where we stand
+function vatSum(sc) {
+  const T = vatTax(sc), ms = vatMonths(), units = [...scopeUnits(ui.scope)].filter(u => u.type !== 'franchise' && vatL(u, ms[ms.length - 1], sc.src)), all = [...CFG().units, ...vatNewUnits(sc, { kind: 'group' })];
+  const rd = [['tax', false], ['all', false], ['tax', true], ['all', true]].map(([b, tr]) => vatRegs(all, ms, { ...sc, basis: b, transfers: tr, g: 0, mode: 'thr' }, T));
+  const rows = units.map(u => ({ u, N: vatNeeds(u), R: rd.map(x => x[u.id]) })).filter(x => x.N).sort((a, b) => Math.max(...b.R.map(x => x.f12)) - Math.max(...a.R.map(x => x.f12)));
+  const st = x => { const n = x.R.filter(r => r.vat).length; return n === 4 ? 'over' : n ? 'some' : Math.max(...x.R.map(r => Math.max(r.f12, r.r12))) > T.thr * .8 ? 'near' : 'room'; };
+  const PILL = { over: '<span class="pill bad">Over the limit</span>', some: '<span class="pill warn">Depends on the rule</span>', near: '<span class="pill warn">Within 20%</span>', room: '<span class="pill good">Room to grow</span>' };
+  const cnt = k => rows.filter(x => st(x) === k).length, over = rows.filter(x => ['over', 'some'].includes(st(x))), t = f => sum(over.map(f));
+  const cl = vatConf(units, sc);
+  const kpi = `<div class="kpis" style="border:0;margin:0 0 12px"><div class="kpi"><div class="lab">Over the limit</div><div class="v ${cnt('over') ? 'neg' : ''}">${cnt('over')} of ${rows.length}</div><div class="sub">${cnt('some')} more depend on how the rule is read</div></div>
+    <div class="kpi"><div class="lab">Net VAT a month, those branches</div><div class="v">${money(t(x => x.N.A.vat))}</div><div class="sub">${money(t(x => x.N.B.vat))} with registered suppliers</div></div>
+    <div class="kpi"><div class="lab">Their profit before tax a month</div><div class="v ${t(x => x.N.B.pbt) < 0 ? 'neg' : ''}" style="font-size:17px">${money(t(x => x.N.p0))} → ${money(t(x => x.N.B.pbt))}</div><div class="sub">today → paying VAT, prices unchanged</div></div>
+    <div class="kpi"><div class="lab">Input VAT backed by evidence</div><div class="v">${pct(cl.k, 0)}</div><div class="sub">the rest is estimate: see Ingredients</div></div></div>`;
+  const act = u => Array.from({ length: 12 }, (_, i) => ymAdd(ms[0], i - 12)).filter(m => { const x = regionActual(u.regionId, m).meta[u.id]; return x && x.src !== 'none' && !x.incomplete; }).length;
+  const cell = r => `<td class="${r.vat ? 'incb' : ''}">${money(Math.max(r.r12, r.f12)).replace('Rs ', '')}</td>`;
+  const table = `<div class="card"><h2>How close is each branch to the VAT limit?</h2><p class="note">The higher of the 12 months to ${monthLabel(ms[ms.length - 1])} and the 12 months from ${monthLabel(ms[0])}, in Rs. The limit is Rs ${full(T.thr)} a year, or Rs ${full(T.thr / 4)} in three months. Red = VAT is due under that reading. The accountants need to settle which reading applies (Open questions). Actuals where complete, then budget or plan, then base figures. "Already sold" counts everything; red = past the yearly limit, or the quarterly one in some three months. Where few months have full actuals, check the audited sales before drawing a conclusion.</p>
+    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Status</th><th>Taxable sales only</th><th>+ bread</th><th>Taxable + sales to other branches</th><th>Everything</th><th>Already sold: 12 months to ${monthLabel(ymAdd(ms[0], -1))}</th><th>Months with full actuals</th><th>Why</th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td><button class="linkbtn" data-act="vat-be" data-id="${esc(x.u.id)}">${esc(x.u.name)}</button></td><td>${PILL[st(x)]}</td>${x.R.map(cell).join('')}<td class="${x.R[3].p12 > T.thr || x.R[3].pq > T.thr / 4 ? 'incb' : ''}">${money(x.R[3].p12).replace('Rs ', '')}</td><td>${act(x.u)} of 12</td><td class="l" style="white-space:normal;min-width:180px"><small>${esc((x.R.find(r => r.vat) || {}).why || '')}${x.R[0].n > 1 ? ' (company of ' + x.R[0].n + ' branches)' : ''}</small></td></tr>`).join('')}</tbody></table></div></div>`;
+  const need = `<div class="card"><h2>What would VAT do to each branch, and what would it take to absorb it?</h2><p class="note">Average month, each branch treated as VAT-registered. The last three columns are alternatives: any one of them alone brings profit before tax back to today's level, after switching to registered suppliers. A 1% price rise is taken to lose ${num(sc.el)}% of customers' volume, and fixed costs to rise by ${num(sc.fx)}% of any growth (change both in VAT settings).</p>
+    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Sales</th><th>Profit today</th><th>With VAT, no change</th><th>With registered suppliers</th><th>Profit lost, % of sales</th><th>Price rise needed</th><th>or growth needed</th><th>or fixed cost cut</th></tr></thead><tbody>
+    ${rows.map(({ u, N }) => `<tr><td><button class="linkbtn" data-act="vat-be" data-id="${esc(u.id)}">${esc(u.name)}</button></td><td>${rs(N.S)}</td><td>${rs(N.p0)}</td><td class="${N.A.pbt < 0 ? 'incb' : ''}">${rs(N.A.pbt)}</td><td class="${N.B.pbt < 0 ? 'incb' : ''}">${rs(N.B.pbt)}</td><td>${pct(N.S ? (N.p0 - N.B.pbt) / N.S : null)}</td><td>${N.px == null ? 'over 30%' : '+' + N.px.toFixed(1) + '%'}</td><td>${N.g == null ? 'over 300%' : '+' + Math.round(N.g) + '%'}</td><td>${N.cut == null ? '—' : N.cut.toFixed(0) + '%'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return kpi + table + need + vatStakes(units, sc);
+}
+// Share of the claimable input VAT (after switching) that rests on a quote or an invoice, and what is worth checking next.
+function vatConf(units, sc) {
+  const ms = vatMonths(), by = {};
+  for (const u of units) for (const m of ms) { const L = vatL(u, m, sc.src); if (!L) continue;
+    for (const [c, v] of Object.entries(L.rmC || {})) { if (vatExempt(c)) continue; const pf = vmProf(vmMap()[c]); if (!pf) continue; const T = sum(Object.values(pf.w || {}).map(num)) || 1; for (const [i, w] of Object.entries(pf.w || {})) by[i] = (by[i] || 0) + v * num(w) / T; }
+    vmCosts().forEach(x => { by['c:' + x.id] = (by['c:' + x.id] || 0) + (isNum(x.share) ? L.gaspack * num(x.share) / 100 : num(((Store.get('vatm:b:' + u.id) || {}).a || {})[x.id])); }); }
+  const rows = Object.entries(by).map(([id, v]) => { const x = id.startsWith('c:') ? vmCosts().find(y => y.id === id.slice(2)) : vmIng(id); return x ? { id, x, cost: v / ms.length, claim: v / ms.length * vmItem(x, 'plan', 'yes').inp, max: x.st === 'ex' ? 0 : v / ms.length * vmF() } : null; }).filter(Boolean);
+  const C = sum(rows.map(r => r.claim)), E = sum(rows.filter(r => ['quo', 'inv'].includes(r.x.ev)).map(r => r.claim));
+  return { rows, k: C ? E / C : 0 };
+}
+function vatStakes(units, sc) {
+  const R = vatConf(units, sc).rows.filter(r => r.max > 0 && !['quo', 'inv'].includes(r.x.ev)).sort((a, b) => b.max - a.max).slice(0, 8);
+  if (!R.length) return '<div class="card"><h2>What to check next</h2><p class="note">Every taxable item has a supplier quote or an invoice behind it.</p></div>';
+  return `<div class="card"><h2>What to check next, biggest money first</h2><p class="note">The most input VAT each item could give a month if all of it came with a VAT invoice at today's price, over the branches in view. Confirming the top few improves the model most.</p>
+    <div class="tw"><table class="zebra"><thead><tr><th>Item</th><th>Bought a month</th><th>Input VAT at stake a month</th><th class="l">What is missing</th></tr></thead><tbody>${R.map(r => `<tr><td>${esc(r.x.n)}</td><td>${rs(r.cost)}</td><td class="dt">${rs(r.max)}</td><td class="l" style="white-space:normal">${r.x.st === 'chk' ? 'Is it taxable or exempt? Ask the accountants, then ' : ''}${r.x.st === 'chk' ? 'get' : 'Get'} a price from a VAT-registered supplier.</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+// ---- Options
+function vatOptCard(sc) {
+  const d = vatCanEdit() ? '' : 'disabled', runs = VAT_OPTS.map(o => ({ o, s: vatOptSc(o, sc), X: vatOptRun(o, sc, ui.scope) })), base = runs[0].X.rows, n = vatMonths().length;
+  const tot = (X, k) => sum(X.rows.map(r => r[k])) / n, box = (o, s, f, lo, hi) => o.def && f in o.def ? `<input class="num" style="width:64px" id="vo-${o.id}-${f}" data-ch="vat-opt" data-o="${o.id}" data-f="${f}" data-pct="${lo},${hi}" value="${num(s[f])}" ${d}>` : '—';
+  const line = (t, f, sub = '') => `<tr><td>${t}${sub ? `<br><small class="note">${sub}</small>` : ''}</td>${runs.map(f).join('')}</tr>`;
+  const today = sum(base.map(r => r.np0)) / n;
+  const top = `<div class="card"><h2>Seven ways forward, side by side</h2><p class="note">Average month for ${esc(scopeName(ui.scope))}. VAT applies to ${sc.mode === 'all' ? 'every branch' : 'the branches over the limit'}; the last option puts every branch in. Price, growth and savings apply only to the branches paying VAT; the others stay as today. Change the boxes to test your own figures.</p>
+    <div class="btns" style="margin-bottom:8px">${seg('vat-mode', sc.mode, [['thr', 'Branches over the limit'], ['all', 'Every branch pays VAT']])}</div>
+    <div class="tw"><table class="zebra"><thead><tr><th>Rs a month</th>${runs.map(r => `<th style="white-space:normal;min-width:118px">${esc(r.o.n)}</th>`).join('')}</tr></thead><tbody>
+    ${line('What it means', r => `<td class="l" style="white-space:normal;font-weight:400"><small>${esc(r.o.d)}</small></td>`)}
+    ${line('Price rise on taxable goods %', r => `<td>${box(r.o, r.s, 'px', 0, 40)}</td>`)}${line('Growth in sales %', r => `<td>${box(r.o, r.s, 'g', -50, 300)}</td>`)}${line('Fixed costs saved %', r => `<td>${box(r.o, r.s, 'cut', 0, 50)}</td>`)}
+    ${line('Branches paying VAT', r => `<td>${r.X.rows.filter(x => x.pays).length} of ${r.X.rows.length}</td>`)}${line('Sales, net of VAT', r => `<td>${rs(tot(r.X, 'net'))}</td>`)}${line('Net VAT paid', r => `<td>${rs(tot(r.X, 'vat'))}</td>`, 'charged less claimed')}
+    ${line('VAT stuck in outlets', r => `<td>${rs(tot(r.X, 'trCost'))}</td>`, 'charged by a main branch, not recoverable')}${line('SSCL', r => `<td>${rs(tot(r.X, 'sscl'))}</td>`)}
+    <tr class="total"><td>Net profit</td>${runs.map(r => `<td>${rs(tot(r.X, 'np1'))}</td>`).join('')}</tr>${line(`Against today (${rs(today)})`, r => { const c = tot(r.X, 'np1') - today; return `<td class="${c < 0 ? 'incb' : 'incg'}">${c > 0 ? '+' : ''}${rs(c)}</td>`; })}</tbody></table></div></div>`;
+  const heat = `<div class="card"><h2>Branch by branch: change in net profit against today</h2><p class="note">Rs thousand a month. The best option for each branch that pays VAT is marked ★ (the last column depends on the market, not on us, so it is left out of the star).</p><div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Net profit today</th>${runs.map(r => `<th style="white-space:normal">${esc(r.o.n)}</th>`).join('')}</tr></thead><tbody>
+    ${base.map((b, i) => { const v = runs.map(r => { const x = r.X.rows[i]; return x ? (x.np1 - x.np0) / x.n : 0; }), pays = runs[1].X.rows[i] && runs[1].X.rows[i].pays, best = Math.max(...v.slice(0, 6)); return `<tr><td>${esc(b.u.name)}</td><td>${vatK(b.np0 / b.n)}</td>${v.map((x, j) => vatChg(x).replace('</td>', pays && j < 6 && x === best ? ' ★</td>' : '</td>')).join('')}</tr>`; }).join('')}</tbody></table></div></div>`;
+  return top + heat + vatCoCard(sc, d);
+}
+function vatCoCard(sc, d) {
+  const us = scopeUnits(ui.scope).filter(u => u.type !== 'franchise');
+  return `<div class="card"><h2>Which company does each branch belong to?</h2><p class="note">The limit applies to a company. Type the same company name against two branches to test them as one: their sales add up, and goods moved between them stop being a sale. Leave blank = its own company. Splitting one business into companies only to stay under the limit can be challenged by the Inland Revenue: see Open questions.</p>
+    <div class="form">${us.map(u => `<label class="fld"><span>${esc(u.name)}</span><input class="txt" id="vco-${u.id}" data-ch="vat-co" data-uid="${u.id}" value="${esc((sc.co || {})[u.id] || '')}" placeholder="own company" ${d}></label>`).join('')}</div></div>`;
+}
+// ---- Break-even
+function vatBe(sc) {
+  const ms = vatMonths(), us = scopeUnits(ui.scope).filter(u => u.type !== 'franchise' && vatL(u, ms[ms.length - 1], sc.src)); if (!us.length) return '<div class="card"><p>No figures for these months.</p></div>';
+  const u = us.find(x => x.id === ui.vatSel) || us[0], N = vatNeeds(u); if (!N) return '<div class="card"><p>No figures for these months.</p></div>';
+  const pick = `<label class="note">Branch <select id="vat-be-u" data-ch="vat-be">${us.map(x => `<option value="${esc(x.id)}"${x.id === u.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+  const Z = N.zone, one = N.cnt && N.cnt.n > 1;
+  const talk = Z ? `<div class="callout ${N.cnt.f12 > N.T.thr ? 'bad' : 'warn'}">${Z.to ? `<b>The zone to avoid: about ${money(Z.from)} to ${money(Z.to)} of sales a month.</b> Just under the limit ${esc(u.name)} would make about ${money(Z.top)} a month before tax. Just over it, VAT takes more than the extra sales bring, and it only earns that much again at about ${money(Z.to)}. So either stay under, or go through quickly.` : `<b>At today's prices and costs, growth alone does not get ${esc(u.name)} back to what it would earn just under the limit</b> (about ${money(Z.top)} a month before tax), even at four times that size. It needs better prices, cheaper buying or lower fixed costs first.`}${one ? ' Its company has several branches: the limit counts them all, the chart shows this branch only.' : ''}</div>` : '';
+  const grid = [0, 10, 20, 30, 50, 75, 100], pr = [0, 2, 4, 6, 8, 10, 12, 15, 18];
+  const heat = `<div class="card"><h2>Price rise and growth together</h2><p class="note">Profit before tax against today, Rs thousand a month, once registered and buying from registered suppliers. Green = as good as today or better.</p><div class="tw"><table class="heat"><thead><tr><th>Price rise ↓ · growth →</th>${grid.map(g => `<th>+${g}%</th>`).join('')}</tr></thead><tbody>${pr.map(p => `<tr><th>+${p}%</th>${grid.map(g => { const v = vatOne(u, true, { sup: 'plan', px: p, g }).pbt - N.p0; return `<td class="${v >= 0 ? 'hm-g' : v > -Math.abs(N.p0) * .5 ? 'hm-a' : 'hm-r'}">${v > 0 ? '+' : ''}${vatK(v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  const sens = `<div class="card"><h2>How sure are we? The three guesses that matter most</h2><p class="note">Profit before tax against today, Rs a month, with a 5% price rise and registered suppliers, if one guess is wrong and the others hold. The guess at the top matters most.</p><div class="tw"><table class="zebra"><thead><tr><th>If…</th><th>Better</th><th>As assumed</th><th>Worse</th></tr></thead><tbody>
+    ${vatSens(u, N, sc).map(r => `<tr><td class="l" style="white-space:normal;min-width:180px">${r[0]}</td>${r.slice(1).map(x => `<td class="${x < 0 ? 'incb' : 'incg'}">${x > 0 ? '+' : ''}${rs(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="card"><header><h2>${esc(u.name)}: profit as sales grow</h2>${pick}</header>${talk}${vatCurve(u, N)}</div>${heat}${sens}${vatBridge(u, N)}`;
+}
+function vatSens(u, N, sc) { // change in profit before tax against today, with a 5% price rise and registered suppliers
+  const s = over => vatOne(u, true, { sup: 'plan', px: 5, ...over }).pbt - N.p0, el = num(sc.el), mid = s({}), R = [
+    [`Customers react less or more to the price: they drop ${+(el / 2).toFixed(2)}% or ${+(el * 1.5).toFixed(2)}% for each 1%, instead of ${el}%`, s({ el: el / 2 }), mid, s({ el: el * 1.5 })],
+    ['Better: the ingredients to confirm (mainly chicken) are claimable. Worse: no supplier switch works', s({ chk: 'yes' }), mid, s({ sup: 'now' })],
+    ['Raw material cost is 3% lower or higher', s({ rms: 3 }), mid, s({ rms: -3 })]];
+  return R.sort((x, y) => (y[1] - y[3]) - (x[1] - x[3]));
+}
+function vatCurve(u, N) {
+  const mt = N.zone ? N.zone.mt : 1, hi = Math.max(1.3, mt * 1.9, N.zone && N.zone.m ? Math.min(N.zone.m * 1.15, mt * 3) : 0), lo = Math.min(.6, mt * .6), n = 28, pts = Array.from({ length: n + 1 }, (_, i) => lo + (hi - lo) * i / n);
+  const a = pts.filter(m => m < mt).concat(mt < hi ? [mt] : []).map(m => vatOne(u, false, {}, m)), b = (mt < hi ? [mt] : []).concat(pts.filter(m => m > mt)).map(m => vatOne(u, true, { sup: 'plan' }, m)), now = vatOne(u, false), all = [...a, ...b];
+  const W = 860, H = 300, P = { l: 74, r: 16, t: 24, b: 40 }, xs = all.map(p => p.S), ys = all.map(p => p.pbt).concat(0, now.pbt), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), sp = (y1 - y0) || 1;
+  const x = v => P.l + (v - x0) / ((x1 - x0) || 1) * (W - P.l - P.r), y = v => H - P.b - (v - y0) / sp * (H - P.t - P.b), path = L => L.map((p, i) => `${i ? 'L' : 'M'}${x(p.S).toFixed(1)} ${y(p.pbt).toFixed(1)}`).join('');
+  const M = v => (v / 1e6).toFixed(1) + 'm', dot = (p, c, t) => `<circle cx="${x(p.S).toFixed(1)}" cy="${y(p.pbt).toFixed(1)}" r="9" fill="transparent"><title>${t}: sales Rs ${M(p.S)}, profit before tax Rs ${full(p.pbt)}</title></circle>`;
+  const step = Math.pow(10, Math.floor(Math.log10(sp))) * (sp / Math.pow(10, Math.floor(Math.log10(sp))) > 5 ? 2 : 1), ty = []; for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) ty.push(v);
+  const tx = Array.from({ length: 7 }, (_, i) => x0 + (x1 - x0) * i / 6), Z = N.zone, zx = Z && mt < hi ? [x(Z.from), Z.to && Z.to < x1 ? x(Z.to) : W - P.r] : null;
+  return `<div class="chart" style="overflow-x:auto"><svg style="min-width:620px" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit before tax a month as sales grow, without and with VAT">
+    ${zx ? `<rect x="${zx[0]}" y="${P.t}" width="${Math.max(0, zx[1] - zx[0])}" height="${H - P.t - P.b}" fill="var(--warn-soft)"/><text x="${zx[0] + 6}" y="${H - P.b - 8}" font-size="11.5" fill="var(--ink)">Zone to avoid</text>` : ''}
+    ${ty.map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v) < step / 10 ? '#333' : 'var(--line)'}"/><text x="${P.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${vatK(v)}</text>`).join('')}
+    ${tx.map(v => `<text x="${x(v)}" y="${H - P.b + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${M(v)}</text>`).join('')}<text x="${(P.l + W - P.r) / 2}" y="${H - 6}" text-anchor="middle" font-size="11.5" fill="var(--muted)">Sales a month, Rs</text><text x="4" y="12" font-size="11.5" fill="var(--muted)">Profit before tax a month, Rs</text>
+    <path d="${path(a)}" fill="none" stroke="#0b5d3b" stroke-width="2.5"/><path d="${path(b)}" fill="none" stroke="#c0362f" stroke-width="2.5" stroke-dasharray="7 4"/>
+    ${a.map(p => dot(p, '', 'No VAT')).join('')}${b.map(p => dot(p, '', 'Paying VAT')).join('')}
+    <circle cx="${x(now.S)}" cy="${y(now.pbt)}" r="5" fill="#1f1f1f" stroke="#fff" stroke-width="2"><title>Budget now: sales Rs ${M(now.S)}, profit Rs ${full(now.pbt)}</title></circle><text x="${x(now.S)}" y="${y(now.pbt) - 10}" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">Budget now, before VAT</text></svg></div>
+    <div class="legend"><span><svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="#0b5d3b" stroke-width="2.5"/></svg> Under the limit, no VAT</span> <span><svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="#c0362f" stroke-width="2.5" stroke-dasharray="7 4"/></svg> Over the limit, paying VAT, same prices, registered suppliers</span></div>`;
+}
+function vatBridge(u, N) {
+  const n = N.B.X.n, X = N.B.X, L = [['Profit before tax today', N.p0], ['VAT inside today\'s prices', -(X.S - X.net) / n], ['Input VAT claimed on raw materials', X.inp.rm / n], ['Input VAT claimed on other costs', X.inp.oth / n], ['Extra price paid to registered suppliers', -X.prem / n], ['SSCL: lower, as it is charged on sales net of VAT', (X.sscl0 - X.sscl) / n], ['VAT compliance cost less savings', -(X.comp - X.sav) / n]];
+  if (Math.abs(X.trCost) > 1) L.push(['VAT charged by a main branch, not recoverable', -X.trCost / n]);
+  return `<div class="card"><h2>From today's profit to profit with VAT</h2><p class="note">${esc(u.name)}, average month, prices unchanged, buying from registered suppliers where it pays.</p><div class="tw"><table class="zebra" style="max-width:640px"><tbody>${L.map(([t, v]) => `<tr><td class="l">${t}</td><td>${rs(v)}</td></tr>`).join('')}<tr class="total"><td class="l">Profit before tax with VAT</td><td>${rs(N.B.pbt)}</td></tr></tbody></table></div></div>`;
+}
+// ---- Ingredients & suppliers
+const vmIn = (key, f, v, o = {}) => `<input class="${o.txt ? 'txt' : 'num'}" style="width:${o.w || 64}px" id="vm-${(key + f).replace(/[^a-z0-9]/gi, '')}" data-ch="vat-m" data-key="${esc(key)}" data-f="${f}" ${o.txt ? 'data-t="1"' : ''} ${o.pct ? `data-pct="${o.pct}"` : ''} value="${esc(v == null ? '' : String(v))}" placeholder="${esc(o.ph || '')}" aria-label="${esc(o.lab || f)}" ${vmCanEdit() ? '' : 'disabled'}>`;
+const vmSel = (key, f, v, opts, lab) => `<select id="vm-${(key + f).replace(/[^a-z0-9]/gi, '')}" data-ch="vat-m" data-key="${esc(key)}" data-f="${f}" data-t="1" style="min-width:118px" aria-label="${lab}" ${vmCanEdit() ? '' : 'disabled'}>${Object.entries(opts).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+const vmWorth = x => x.st === 'ex' ? '<span class="pill">No VAT to claim</span>' : num(x.plan) <= num(x.now) ? '<span class="pill">No more to switch</span>' : x.st === 'chk' && vmGain(x.prem) > 0.0005 ? `<span class="pill warn">Rs ${(vmGain(x.prem) * 100).toFixed(1)} if taxable</span>` : vmGain(x.prem) > 0.0005 ? `<span class="pill good">Yes, saves Rs ${(vmGain(x.prem) * 100).toFixed(1)}</span>` : '<span class="pill bad">No, too dear</span>';
+function vmHead(first, extra = '') { return `<thead><tr><th>${first}</th>${extra}<th>VAT status</th><th>With a VAT invoice today %</th><th>Could be, after switching %</th><th>Registered supplier's price against today's %</th><th>Worth switching? (per Rs 100)</th><th>Evidence</th><th class="l">Supplier and notes</th><th></th></tr></thead>`; }
+const vmRow = (p, x, extra = '') => { const k = p + x.id; return `<tr><td class="l" style="white-space:normal;min-width:170px"><b>${esc(x.n || '')}</b>${x.why ? `<br><small class="note">${esc(x.why)}</small>` : ''}</td>${extra}<td>${vmSel(k, 'st', x.st || 'chk', VM_ST, 'VAT status')}</td><td>${vmIn(k, 'now', x.now, { pct: '0,100', lab: 'With a VAT invoice today' })}</td><td>${vmIn(k, 'plan', x.plan, { pct: '0,100', lab: 'After switching' })}</td><td>${vmIn(k, 'prem', x.prem, { pct: '-50,100', lab: 'Price difference' })}</td><td>${vmWorth(x)}</td><td>${vmSel(k, 'ev', x.ev || 'est', VM_EV, 'Evidence')}</td><td class="l">${vmIn(k, 'note', x.note, { txt: 1, w: 190, ph: 'Supplier, quote, date', lab: 'Notes' })}<br>${vmWho(x)}</td><td>${x.own && vmCanEdit() ? `<button class="btn sm danger" data-act="vat-mdel" data-key="${esc(k)}">Remove</button>` : ''}</td></tr>`; };
+function vatIngCard() {
+  const us = scopeUnits(ui.scope).filter(u => u.type !== 'franchise'), W = Object.fromEntries(vatConf(us, vatSc()).rows.map(r => [r.id, r])), show = ui.vatIng || 'tax';
+  const L = vmIngs().filter(x => show === 'all' || (show === 'chk' ? x.st === 'chk' : x.st !== 'ex')).sort((a, b) => (W[b.id] ? W[b.id].cost : 0) - (W[a.id] ? W[a.id].cost : 0));
+  return `<div class="card"><h2>Ingredients and their suppliers</h2><p class="note">Update a line whenever you get a quote or a VAT invoice; every other page here follows at once. <b>Registered supplier's price</b>: their price with VAT, against what you pay now. Up to 18% dearer is still worth it, because the VAT is claimed back. "Bought a month" is worked out from the recipes and the budget for ${esc(scopeName(ui.scope))}, taxable products only.</p>
+    <div class="btns" style="margin-bottom:8px">${seg('vat-ingf', show, [['tax', 'Taxable or to confirm'], ['chk', 'To confirm only'], ['all', 'All, with exempt']])}</div>
+    <div class="tw"><table class="zebra">${vmHead('Ingredient', '<th>Bought a month</th>')}<tbody>${L.map(x => vmRow('vatm:i:', x, `<td>${W[x.id] ? rs(W[x.id].cost) : '—'}</td>`)).join('')}</tbody></table></div>
+    ${vmCanEdit() ? `<div class="btns" style="margin-top:8px"><input class="txt" id="vat-new-ing" placeholder="New ingredient"><button class="btn sm" data-act="vat-madd" data-p="vatm:i:" data-in="vat-new-ing">+ Add</button></div>` : ''}</div>${vatCatCard()}`;
+}
+function vatCatCard() {
+  const cats = [...new Set(scopeUnits(ui.scope).flatMap(u => u.cats))].filter(c => !vatExempt(c));
+  return `<div class="card"><h2>What this gives for each product</h2><p class="note">Input VAT you could claim, as % of the product's raw material cost. The most possible is ${pct(vmF())}, if everything were taxable and bought at today's price with an invoice. "Real saving" takes off the higher price paid.</p><div class="tw"><table class="zebra"><thead><tr><th>Product</th><th class="l">Recipe mix</th><th>Today</th><th>After switching</th><th>Real saving</th><th>If items to confirm are claimable</th></tr></thead><tbody>
+    ${cats.map(c => { const a = vmCat(c, 'now', 'no'), b = vmCat(c, 'plan', 'no'), y = vmCat(c, 'plan', 'yes'), pf = vmProf(vmMap()[c]); return `<tr><td>${esc(catById(c).name)}</td><td class="l">${pf ? esc(pf.n) : '<span class="pill warn">none: Set-up % used</span>'}</td><td>${pct(a.inp)}</td><td>${pct(b.inp)}</td><td>${pct(b.inp - b.prem)}</td><td>${pct(y.inp)}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+// ---- Recipe mixes
+function vatMixCard() {
+  const addMix = vmCanEdit() ? `<div class="btns" style="margin-top:8px"><input class="txt" id="vat-new-mix" placeholder="New recipe mix"><button class="btn sm" data-act="vat-madd" data-p="vatm:f:" data-in="vat-new-mix">+ Add</button></div>` : '';
+  if (!vmProfs().length) return `<div class="card"><h2>Recipe mix: what each product is made of</h2><p class="note">No mix yet. Type a name, for example Short eats, and add it. Then choose its ingredients and each one's share of the ingredient cost.</p>${addMix}</div>`;
+  const ps = vmProfs(), p = ps.find(x => x.id === ui.vatProf) || ps[0], ed = vmCanEdit() ? '' : 'disabled', T = sum(Object.values(p.w || {}).map(num)), k = 'vatm:f:' + p.id, map = vmMap(), kinds = [...CFG().cats];
+  return `<div class="card"><h2>Recipe mix: what each product is made of</h2><p class="note">Each ingredient's share of the ingredient cost. Shares are scaled to 100%, so they need not add up exactly.</p>
+    <div class="btns"><label class="note">Mix <select id="vat-prof" data-ch="vat-prof">${ps.map(x => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label><span class="note">Adds up to ${T.toFixed(1)}% ${vmWho(p)}</span></div>
+    <div class="form" style="margin-top:8px">${vmIngs().filter(i => isNum((p.w || {})[i.id])).sort((a, b) => num(p.w[b.id]) - num(p.w[a.id])).map(i => `<label class="fld"><span>${esc(i.n)} · ${VM_ST[i.st] || ''}</span>${vmIn(k, 'w.' + i.id, p.w[i.id], { pct: '0,100', w: 80, lab: i.n })}</label>`).join('')}</div>
+    <div class="btns" style="margin-top:8px"><label class="note">Add an ingredient <select id="vat-mixadd" data-ch="vat-mixadd" data-key="${esc(k)}" ${ed}><option value="">Choose…</option>${vmIngs().filter(i => !isNum((p.w || {})[i.id])).map(i => `<option value="${esc(i.id)}">${esc(i.n)}</option>`).join('')}</select></label></div>${addMix}</div>
+    <div class="card"><h2>Which mix does each product use?</h2><div class="form">${kinds.map(c => `<label class="fld"><span>${esc(c.name)}${c.vatExempt ? ' (exempt)' : ''}</span><select id="vmap-${c.id}" data-ch="vat-map" data-c="${c.id}" ${ed}><option value="">Set-up % (no recipe)</option>${ps.map(x => `<option value="${esc(x.id)}"${map[c.id] === x.id ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>`).join('')}</div></div>`;
+}
+// ---- Other costs
+function vatCostCard() {
+  const us = scopeUnits(ui.scope).filter(u => u.type !== 'franchise'), cs = vmCosts(), typed = cs.filter(x => !isNum(x.share));
+  return `<div class="card"><h2>Other costs that can carry VAT</h2><p class="note">Same rules as ingredients. Gas and packing are taken from the budget's gas and packing line, split by the share shown. The others count only once their amounts are typed below.</p>
+    <div class="tw"><table class="zebra">${vmHead('Cost', '<th>Share of gas & packing %</th>')}<tbody>${cs.map(x => vmRow('vatm:c:', x, `<td>${isNum(x.share) ? vmIn('vatm:c:' + x.id, 'share', x.share, { pct: '0,100', lab: 'Share' }) : '—'}</td>`)).join('')}</tbody></table></div>
+    ${vmCanEdit() ? `<div class="btns" style="margin-top:8px"><input class="txt" id="vat-new-cost" placeholder="New cost"><button class="btn sm" data-act="vat-madd" data-p="vatm:c:" data-in="vat-new-cost">+ Add</button></div>` : ''}</div>
+    <div class="card"><h2>What each branch pays (Rs a month, VAT included)</h2><p class="note">These amounts are already inside the budget; they are typed here only to work out the VAT in them. Compliance cost (returns, invoicing, POS changes) and savings count only once a branch pays VAT.</p>
+    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th>${typed.map(x => `<th style="white-space:normal">${esc(x.n)}</th>`).join('')}<th>Compliance cost</th><th>Savings</th></tr></thead><tbody>${us.map(u => { const k = 'vatm:b:' + u.id, B = Store.get(k) || {}; return `<tr><td>${esc(u.name)}</td>${typed.map(x => `<td>${vmIn(k, 'a.' + x.id, (B.a || {})[x.id], { w: 92, lab: x.n })}</td>`).join('')}<td>${vmIn(k, 'comp', B.comp, { w: 92, lab: 'Compliance cost' })}</td><td>${vmIn(k, 'sav', B.sav, { w: 92, lab: 'Savings' })}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+// ---- Invoice check
+function vatInvCard() {
+  const us = scopeUnits(ui.scope).filter(u => u.type !== 'franchise'), ym = ui.vatInvYm || ui.ym, sc = vatSc();
+  return `<div class="card"><h2>Invoice check: does the model match the invoices?</h2><p class="note">Once a month, for one or two branches, the accountants add up raw material purchases and the VAT shown on the tax invoices actually held. From the first check on, that branch's real figure replaces the "today" estimate everywhere on this tab. A VAT amount on a bill counts only if it is a proper tax invoice with the supplier's VAT number.</p>
+    <div class="btns" style="margin-bottom:8px"><label class="note">Month <select id="vat-invym" data-ch="vat-invym">${selectableMonths().map(m => `<option value="${m}"${m === ym ? ' selected' : ''}>${monthLabel(m)}</option>`).join('')}</select></label></div>
+    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Raw material purchases</th><th>of which from VAT-registered suppliers</th><th>VAT on the tax invoices held</th><th>VAT claimable, % of purchases</th><th>Model today</th><th>Model after switching</th><th>Checks so far</th><th></th></tr></thead><tbody>
+    ${us.map(u => { const k = `vatm:p:${u.id}:${ym}`, x = Store.get(k) || {}, L = vatHistL(u, ym) || {}, rm = L.rm || 0, w = s => rm ? sum(Object.entries(L.rmC || {}).filter(([c]) => !vatExempt(c)).map(([c, v]) => v * vmCat(c, s, sc.chk).inp)) / rm : null, e = vmEv(u.id), real = num(x.tot) > 0 && isNum(x.vat) ? num(x.vat) / num(x.tot) : null;
+      return `<tr><td>${esc(u.name)}</td><td>${vmIn(k, 'tot', x.tot, { w: 110, lab: 'Purchases' })}</td><td>${vmIn(k, 'reg', x.reg, { w: 110, lab: 'From registered suppliers' })}</td><td>${vmIn(k, 'vat', x.vat, { w: 100, lab: 'VAT on invoices' })}</td><td class="dt">${pct(real)}${real > vmF() + .001 ? ' <span class="pill bad">too high: check</span>' : ''}</td><td>${pct(w('now'))}</td><td>${pct(w('plan'))}</td><td>${e ? `${e.n} · average ${pct(e.k)}` : 'none'}</td><td>${vmWho(x)}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+// ---- Open questions
+function vatQCard() {
+  const Q = vmQs(), ed = vmCanEdit() ? '' : 'disabled', open = Q.filter(q => q.s !== 'done');
+  const row = q => { const k = 'vatm:q:' + q.id; return `<div class="item" style="margin-bottom:8px"><div class="btns" style="justify-content:space-between"><b style="flex:1;white-space:normal">${esc(q.n || '')}</b>${vmSel(k, 's', q.s || 'open', { open: 'Open', ask: 'Asked, waiting', done: 'Settled' }, 'Status')}</div>
+    ${q.why ? `<p class="note" style="margin:4px 0">${esc(q.why)}</p>` : ''}<textarea class="txt" style="width:100%;min-height:52px" id="vm-${k.replace(/[^a-z0-9]/gi, '')}a" data-ch="vat-m" data-key="${esc(k)}" data-f="a" data-t="1" placeholder="Answer, who said so, and the date or ruling number" aria-label="Answer" ${ed}>${esc(q.a || '')}</textarea>${vmWho(q)}</div>`; };
+  return `<div class="card"><h2>Open questions (${open.length})</h2><p class="note">For the accountants, a tax adviser or the Inland Revenue. When one is settled, change the matching VAT setting, or the ingredient's VAT status, so the figures follow.</p>${open.map(row).join('')}
+    ${vmCanEdit() ? `<div class="btns"><input class="txt" id="vat-new-q" style="min-width:300px" placeholder="New question"><button class="btn sm" data-act="vat-madd" data-p="vatm:q:" data-in="vat-new-q">+ Add</button></div>` : ''}</div>${Q.length > open.length ? `<div class="card"><h2>Settled (${Q.length - open.length})</h2>${Q.filter(q => q.s === 'done').map(row).join('')}</div>` : ''}`;
+}
+// ---- Monthly working
+function vatWork(sc) {
+  const X = vatRun(ui.scope, sc), rows = X.rows, d = vatCanEdit() ? '' : 'disabled', ms = X.ms, pay = rows.filter(r => r.pays), tot = (l, k) => sum(l.map(r => r[k])), K = ['S', 'net', 'out', 'input', 'vat', 'trCost', 'sscl', 'np0', 'np1'];
+  const line = r => { const ch = r.np1 - r.np0; return `<tr${ui.vatSel === r.u.id ? ' class="sel"' : ''}><td><button class="linkbtn" data-act="vat-sel" data-id="${esc(r.u.id)}">${esc(r.u.name)}</button></td><td>${r.pays ? `<span class="pill bad">Pays VAT${r.R.vat > ms[0] ? ' from ' + monthLabel(r.R.vat) : ''}</span>` : '<span class="pill good">Below the limit</span>'}</td>${K.map(k => `<td>${rs(r[k])}</td>`).join('')}<td class="${ch < -0.5 ? 'incb' : ch > 0.5 ? 'incg' : ''}">${rs(ch)}</td></tr>`; };
+  const tr = (l, list) => `<tr class="total"><td>${l}</td><td></td>${K.map(k => `<td>${rs(tot(list, k))}</td>`).join('')}<td>${rs(tot(list, 'np1') - tot(list, 'np0'))}</td></tr>`, sel = rows.find(r => r.u.id === ui.vatSel);
+  return `<div class="card"><h2>Branch by branch, ${ms.length === 1 ? monthLabel(ms[0]) : `${monthLabel(ms[0])} – ${monthLabel(ms[ms.length - 1])}`} in total</h2><p class="note">With the levers in VAT settings. Net profit is after corporate tax. Press a branch to see its working.</p><div class="btns" style="margin-bottom:8px">${seg('vat-mode', sc.mode, [['thr', 'Branches over the limit'], ['all', 'Every branch pays VAT']])}</div>
+    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>VAT</th><th>Sales today</th><th>Sales net of VAT</th><th>VAT charged</th><th>Input VAT claimed</th><th>Net VAT paid</th><th>VAT on purchases from branches, not recoverable</th><th>SSCL</th><th>Net profit today</th><th>Net profit with VAT</th><th>Change</th></tr></thead><tbody>${rows.map(line).join('')}${tr(`Paying VAT (${pay.length})`, pay)}${tr(`All (${rows.length})`, rows)}</tbody></table></div></div>${sel ? vatDetail(sel, X) : ''}${ui.scope.kind === 'region' ? vatNewCard(sc, d) : ''}`;
 }
 function vatDetail(r, X) {
   const T = X.T, cats = {}; r.mo.forEach(m => Object.entries(m.byCat).forEach(([c, x]) => { const y = cats[c] = cats[c] || { s0: 0, net: 0, out: 0, tx: x.tx }; y.s0 += x.s0; y.net += x.net; y.out += x.out; }));
-  const st = (t, v) => `<tr><td class="l" style="white-space:normal">${t}</td><td class="dt">${v}</td></tr>`;
+  const st = (t, v) => `<tr><td class="l" style="white-space:normal">${t}</td><td class="dt">${String(v).replace(/^[−-]0$/, '0')}</td></tr>`;
   return `<div class="card"><header><h2>${esc(r.u.name)} · the VAT working</h2><button class="btn sm" data-act="vat-sel" data-id="">Close</button></header>
-    <p class="note">${r.pays ? `Registered${r.R.vat > X.ms[0] ? ' from ' + monthLabel(r.R.vat) : ''}: taxable sales of the last or the next 12 months pass Rs ${full(T.thr)} (or a quarter passes Rs ${full(T.thr / 4)}). Last 12 months Rs ${full(r.R.r12)}, next 12 months Rs ${full(r.R.f12)}.` : `Below the threshold for these months: no VAT. Last 12 months Rs ${full(r.R.r12)}, next 12 months Rs ${full(r.R.f12)}.`}</p>
-    <div class="tw"><table class="zebra"><thead><tr><th>Category</th><th>VAT</th><th>Sales today (with the mix change)</th><th>Sales after VAT (net)</th><th>Output VAT</th></tr></thead><tbody>
-    ${Object.entries(cats).map(([c, x]) => `<tr><td>${esc(catById(c).name)}</td><td>${x.tx ? T.rate + '%' : 'exempt'}</td><td>${rs(x.s0)}</td><td>${rs(x.net)}</td><td>${rs(x.out)}</td></tr>`).join('')}
-    ${r.trOut ? `<tr><td>Sales to other branches (VAT charged on top)</td><td>${T.rate}%</td><td></td><td></td><td>${rs(r.trOut)}</td></tr>` : ''}</tbody></table></div>
-    <div class="tw"><table style="margin-top:8px">${st('Output VAT', rs(r.out))}${st('Input VAT: raw materials (category input VAT %, taxable categories only)', rs(r.inp.rm))}${st('Input VAT: gas & packing', rs(r.inp.gp))}${st('Input VAT: water', rs(r.inp.wa))}${st('Input VAT: electricity', rs(r.inp.el))}${st('Input VAT: other VAT-able purchases', rs(r.inp.oth))}${st('Input VAT: purchases from VAT-registered branches', rs(r.inp.tr))}
-      ${st('<b>Net VAT payable</b>', `<b>${rs(r.vat)}</b>`)}${st('Sales lost to absorbed VAT and lower volume (net sales after − today)', rs(r.net - r.S))}${st('Raw material and other variable costs saved by the lower volume', rs(-(r.dRm + r.dVar)))}
-      ${st('Input VAT recovered (was a cost before)', rs(r.input - r.inp.tr))}${st('VAT paid on purchases from VAT-registered branches, not recoverable (unregistered)', rs(-r.trCost))}${st('SSCL: change (it is already in today\'s profit)', rs(r.sscl0 - r.sscl))}${st('Compliance cost', rs(-r.comp))}${st('Savings from being VAT compliant', rs(r.sav))}
+    <p class="note">${r.pays ? `Paying VAT from ${monthLabel(r.R.vat || X.ms[0])}${r.R.why ? ': ' + esc(r.R.why) : ''}.` : 'Below the limit for these months: no VAT.'} Counted sales: 12 months to ${monthLabel(X.ms[X.ms.length - 1])} Rs ${full(r.R.r12)}, 12 months from ${monthLabel(X.ms[0])} Rs ${full(r.R.f12)}.</p>
+    <div class="tw"><table class="zebra"><thead><tr><th>Product</th><th>VAT</th><th>Sales today</th><th>Sales net of VAT</th><th>VAT charged</th></tr></thead><tbody>
+    ${Object.entries(cats).filter(([, x]) => x.s0 > 0.5).map(([c, x]) => `<tr><td>${esc(catById(c).name)}</td><td>${x.tx ? T.rate + '%' : 'exempt'}</td><td>${rs(x.s0)}</td><td>${rs(x.net)}</td><td>${rs(x.out)}</td></tr>`).join('')}
+    ${r.trOut ? `<tr><td>Sales to other branches (VAT on top)</td><td>${T.rate}%</td><td></td><td></td><td>${rs(r.trOut)}</td></tr>` : ''}</tbody></table></div>
+    <div class="tw"><table style="margin-top:8px">${st('VAT charged', rs(r.out))}${st('Claimed on raw materials', rs(r.inp.rm))}${vmCosts().filter(x => r.byCost[x.id] > 0.5).map(x => st('Claimed on ' + esc(x.n).toLowerCase(), rs(r.byCost[x.id]))).join('')}${st('Claimed on purchases from VAT-registered branches', rs(r.inp.tr))}${st('<b>Net VAT paid</b>', `<b>${rs(r.vat)}</b>`)}
+      ${st('Sales: net of VAT, less today', rs(r.net - r.S + r.dOs))}${st('Raw materials and other variable costs: change', rs(-(r.dRm + r.dVar)))}${st('Fixed costs: change', rs(-r.dFix))}${st('Input VAT claimed (was a cost before)', rs(r.input - r.inp.tr))}${st('Higher prices paid to registered suppliers', rs(-r.prem))}${st('VAT on purchases from registered branches, not recoverable', rs(-r.trCost))}${st('SSCL: change', rs(r.sscl0 - r.sscl))}${st('Compliance cost less savings', rs(r.sav - r.comp))}
       ${st('<b>Profit before tax: today → with VAT</b>', `<b>${rs(r.pbt0)} → ${rs(r.pbt1)}</b>`)}${st('<b>Net profit after corporate tax</b>', `<b>${rs(r.np0)} → ${rs(r.np1)}</b>`)}</table></div></div>`;
-}
-function vatInputsCard(rows, d) {
-  const sc = vatSc(), inp = (u, f) => `<input class="num" style="width:110px" id="vou-${u.id.replace(/[^a-z0-9]/gi, '')}-${f}" data-ch="vat-ou" data-uid="${esc(u.id)}" data-f="${f}" value="${isNum(((sc.ou || {})[u.id] || {})[f]) ? sc.ou[u.id][f] : ''}" ${d}>`;
-  return `<div class="card"><h2>Amounts per branch (Rs a month)</h2><p class="note">Electricity and water are inside branch overheads already; they are needed here only for the input VAT on them. Compliance cost (accounting, VAT returns, POS and invoice changes) and savings from being VAT compliant count only once a branch pays VAT.</p>
-    <div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Electricity</th><th>Water</th><th>Other VAT-able purchases</th><th>Compliance cost</th><th>Savings from being compliant</th></tr></thead><tbody>
-    ${rows.filter(r => !r.u.isNew).map(r => `<tr><td>${esc(r.u.name)}</td>${['el', 'wa', 'oth', 'comp', 'sav'].map(f => `<td>${inp(r.u, f)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
 }
 function vatNewCard(sc, d) {
   const rid = ui.scope.id, cats = isRestRegion(rid) ? catsOfKind('restaurant') : catsOfKind('bakery'), list = (sc.newU || []).filter(n => n.rid === rid);
-  return `<div class="card"><h2>Try new branches in ${esc(regionById(rid).name)}</h2><p class="note">For this scenario only (not added to the plan). Costs use the outlet benchmark ratios; a new branch is its own company with its own VAT threshold (its monthly sales × 12).</p>
+  return `<div class="card"><h2>Try new branches in ${esc(regionById(rid).name)}</h2><p class="note">For this scenario only (not added to the plan). Costs use the outlet benchmark ratios; a new branch is its own company with its own limit.</p>
     ${list.map(n => `<div class="item" style="margin-bottom:8px"><div class="btns"><input class="txt" id="vnu-${n.id}-name" data-ch="vat-new" data-nid="${n.id}" data-f="name" value="${esc(n.name || '')}" placeholder="Name" ${d}>
       <label class="note">From <select id="vnu-${n.id}-from" data-ch="vat-new" data-nid="${n.id}" data-f="from" ${d}>${selectableMonths().map(m => `<option value="${m}"${m === n.from ? ' selected' : ''}>${monthLabel(m)}</option>`).join('')}</select></label>
       <button class="btn sm danger" data-act="vat-new-del" data-nid="${n.id}" ${d}>Remove</button></div>
       <div class="form" style="margin-top:6px">${cats.map(k => `<label class="fld"><span>${esc(k.name)}${k.vatExempt ? ' (exempt)' : ''} · Rs a month</span><input class="num" id="vnu-${n.id}-${k.id}" data-ch="vat-new" data-nid="${n.id}" data-f="sales.${k.id}" value="${isNum((n.sales || {})[k.id]) ? n.sales[k.id] : ''}" ${d}></label>`).join('')}</div></div>`).join('')}
     <button class="btn sm" data-act="vat-new-add" ${d}>+ Add a new branch</button></div>`;
 }
-function vatPlCard(rows, pay) {
-  const t = (list, k) => sum(list.map(r => r[k]));
-  const block = (label, list) => { if (!list.length) return ''; const L = [['Sales (net of VAT)', t(list, 'S'), t(list, 'net')], ['Raw materials and other variable costs', null, -(t(list, 'dRm') + t(list, 'dVar'))], ['Input VAT recovered', null, t(list, 'input') - sum(list.map(r => r.inp.tr))],
-      ['VAT on purchases from registered branches (not recoverable)', null, -t(list, 'trCost')], ['SSCL', -t(list, 'sscl0'), -t(list, 'sscl')], ['VAT compliance cost', null, -t(list, 'comp')], ['Savings from being VAT compliant', null, t(list, 'sav')], ['Profit before tax', t(list, 'pbt0'), t(list, 'pbt1')], ['Net profit (after corporate tax)', t(list, 'np0'), t(list, 'np1')]];
-    return `<h3>${label}</h3><div class="tw"><table class="zebra"><thead><tr><th>Line</th><th>Today (budget, no VAT)</th><th>With VAT</th><th>Change</th></tr></thead><tbody>${L.map(([n, a, b]) => a == null ? `<tr><td>${n}</td><td></td><td></td><td>${rs(b)}</td></tr>` : `<tr><td>${n}</td><td>${rs(a)}</td><td>${rs(b)}</td><td>${rs(b - a)}</td></tr>`).join('')}</tbody></table></div>`; };
-  return `<div class="card"><h2>Profit with VAT · ${esc(scopeName(ui.scope))}</h2><p class="note">The budget's P&L with the VAT scenario applied. Net VAT itself is collected from customers (or absorbed through the price) and passed to the Inland Revenue: its effect on profit is the lower net sales and the input VAT recovered.</p>
-    ${block('VAT-paying branches', pay)}${block('All branches in view (incl. the knock-on on branches buying from VAT-registered branches)', rows)}</div>`;
-}
-function vatLevers() {
-  const sc = vatSc(), d = vatCanEdit() ? '' : 'disabled', cats = [...new Set(scopeUnits(ui.scope).flatMap(u => u.cats))];
-  const n = (f, v, lo, hi, ph = '') => `<input class="num" style="width:90px" id="vlv-${f.replace(/[^a-z0-9]/gi, '')}" data-ch="vat-f" data-f="${f}" data-pct="${lo},${hi}" value="${isNum(v) && v !== null ? v : ''}" placeholder="${ph}" ${d}>`;
-  return `<h2>VAT levers</h2><p class="note">Saved for everyone; change them freely: budgets are not affected.</p>
-    <div class="lv-h">Prices</div><div class="lv"><div class="nm">VAT passed on to customers<small>100% = prices up ${vatTax().rate}%; 0% = prices unchanged, VAT absorbed</small></div><div>${n('pass', sc.pass, 0, 100)}</div></div>
-    <div class="lv"><div class="nm">Sales volume lost on VAT-able items<small>expected drop in what customers buy</small></div><div>${n('vol', sc.vol, 0, 100)}</div></div>
-    <div class="lv-h">Product mix (% change; total sales kept)</div>${cats.map(c => `<div class="lv"><div class="nm">${esc(catById(c).name)}<small>${vatExempt(c) ? 'VAT exempt' : 'VAT-able'}</small></div><div>${n('mix.' + c, (sc.mix || {})[c], -100, 500)}</div></div>`).join('')}
-    <div class="lv-h">Input VAT</div><div class="lv"><div class="nm">Raw materials carrying VAT (%)<small>blank = each category's own % (Set-up)</small></div><div>${n('rmVat', sc.rmVat, 0, 100, 'by category')}</div></div>
-    <div class="lv"><div class="nm">Gas & packing carrying VAT (%)</div><div>${n('gpVat', sc.gpVat, 0, 100)}</div></div>
-    <div class="lv"><div class="nm">Water carrying VAT (%)</div><div>${n('waVat', sc.waVat, 0, 100)}</div></div>
-    <div class="lv"><div class="nm">Electricity carrying VAT (%)<small>electricity is VAT exempt: normally 0</small></div><div>${n('elVat', sc.elVat, 0, 100)}</div></div>
-    <div class="btns" style="margin-top:10px"><button class="btn sm" data-act="vat-reset" ${d}>Reset the levers</button></div>`;
+// ---- Levers (left)
+const vatLevers = () => vatNarrow() ? null : vatLeverHtml();
+function vatLeverHtml() {
+  const t = vatTab(); if (VAT_LISTS.includes(t) || (vmLoaded() && !['sum', 'be', 'work'].includes(t))) return null;
+  const sc = vatSc(), T = vatTax(sc), d = vatCanEdit() ? '' : 'disabled', cats = [...new Set(scopeUnits(ui.scope).flatMap(u => u.cats))];
+  const n = (f, v, lo, hi, ph = '') => `<input class="num" style="width:84px" id="vlv-${f.replace(/[^a-z0-9]/gi, '')}" data-ch="vat-f" data-f="${f}" data-pct="${lo},${hi}" value="${isNum(v) && v !== null ? v : ''}" placeholder="${ph}" ${d}>`, lv = (t1, s, x) => `<div class="lv"><div class="nm">${t1}<small>${s}</small></div><div>${x}</div></div>`;
+  const rule = `<div class="lv-h">How the limit is read</div><div style="margin:4px 0">${seg('vat-basis', sc.basis, [['all', 'Bread counts'], ['tax', 'Taxable only']])}</div>
+    <label class="tick" style="display:block;margin:6px 0"><input type="checkbox" id="vlv-tr" data-ch="vat-f" data-f="transfers" ${sc.transfers ? 'checked' : ''} ${d}> Sales to other branches count, and carry VAT</label>
+    <div class="lv"><div class="nm">Test another limit (Rs a year)<small>blank = Set-up: ${full(T.setThr)}</small></div><div><input class="num" style="width:110px" id="vlv-thr" data-ch="vat-f" data-f="thr" value="${isNum(sc.thr) && sc.thr !== null ? sc.thr : ''}" placeholder="${full(T.setThr)}" ${d}></div></div>`;
+  const beh = `<div class="lv-h">How customers and costs react</div>${lv('Customers lost for each 1% price rise', 'an estimate: 1 = 1% fewer sales', n('el', sc.el, 0, 10))}${lv('Fixed costs that rise with growth', '30 = 10% growth adds 3% to fixed costs', n('fx', sc.fx, 0, 100))}
+    <div class="lv-h">Ingredients to confirm</div><div style="margin:4px 0">${seg('vat-chk', sc.chk, [['no', 'No claim (safe)'], ['yes', 'Count them']])}</div>`;
+  const plan = t !== 'work' && vmLoaded() ? '' : `<div class="lv-h">Suppliers</div><div style="margin:4px 0">${seg('vat-sup', sc.sup, [['now', 'As today'], ['plan', 'After switching']])}</div>
+    <div class="lv-h">The plan to test</div>${lv('Price rise on taxable goods', `${T.rate}% passes all the VAT on`, n('px', sc.px, 0, 40))}${lv('Customers lost, if you know better', 'blank = from the price rise', n('vol', sc.vol, 0, 100, 'auto'))}${lv('Growth in sales', '', n('g', sc.g, -50, 300))}${lv('Fixed costs saved', '', n('cut', sc.cut, 0, 50))}${lv('Raw material cost saved', '', n('rms', sc.rms, 0, 50))}
+    <div class="lv-h">Product mix (% change; total sales kept)</div>${cats.map(c => lv(esc(catById(c).name), vatExempt(c) ? 'VAT exempt' : 'taxable', n('mix.' + c, (sc.mix || {})[c], -100, 500))).join('')}`;
+  return `<h2>VAT settings</h2><p class="note">Shared by everyone. Budgets are never affected.${vatCanEdit() ? '' : ''}</p>${rule}${beh}${plan}<div class="btns" style="margin-top:10px"><button class="btn sm" data-act="vat-reset" ${d}>Reset the levers</button></div>`;
 }
 VIEWS.vat = { levers: vatLevers, main: vatMain };
 async function vatSave(mut) { if (!vatCanEdit()) return noRight('change the VAT scenario'); const s = vatSc(); mut(s); await Store.set('vatsc', s); render(); }
+async function vmSave(key, mut) {
+  if (!vmCanEdit()) return noRight('change the VAT register');
+  await updRec(key, r => { mut(r); r.by = (Store.session && Store.session.email) || ROLE_NAME[myRole()] || ''; r.at = new Date().toISOString(); }); render();
+}
 async function vatAct(d) {
   switch (d.act) {
+    case 'vat-tab': ui.vatTab = d.v; return render();
+    case 'vat-ingf': ui.vatIng = d.v; return render();
+    case 'vat-be': ui.vatSel = d.id; ui.vatTab = 'be'; window.scrollTo(0, 0); return render();
     case 'vat-src': return vatSave(s => { s.src = d.v; });
     case 'vat-mode': return vatSave(s => { s.mode = d.v; });
+    case 'vat-basis': return vatSave(s => { s.basis = d.v; });
+    case 'vat-sup': return vatSave(s => { s.sup = d.v; });
+    case 'vat-chk': return vatSave(s => { s.chk = d.v; });
     case 'vat-sel': ui.vatSel = ui.vatSel === d.id ? '' : d.id; return render();
-    case 'vat-reset': if (!await askConfirm('Reset the VAT levers (prices, mix, input VAT %)? Branch amounts and new branches are kept.')) return; return vatSave(s => { Object.assign(s, { pass: 100, vol: 0, mix: {}, rmVat: null, gpVat: 100, elVat: 0, waVat: 100 }); });
+    case 'vat-reset': if (!await askConfirm('Reset the VAT levers and options? The register, companies and branches tried are kept.')) return; return vatSave(s => { const k = { co: s.co, newU: s.newU, src: s.src }; Object.keys(s).forEach(x => delete s[x]); Object.assign(s, clone(VAT_DEF), k); });
     case 'vat-new-add': return vatSave(s => { s.newU = [...(s.newU || []), { id: newId(), rid: ui.scope.id, name: '', from: ui.ym, sales: {} }]; });
     case 'vat-new-del': return vatSave(s => { s.newU = (s.newU || []).filter(n => n.id !== d.nid); });
+    case 'vat-madd': { const n = ((document.getElementById(d.in) || {}).value || '').trim(); if (!n) return toast('Type a name first.'); return vmSave(d.p + newId(), r => { Object.assign(r, d.p === 'vatm:q:' ? { n, s: 'open', o: 900 } : d.p === 'vatm:f:' ? { n, w: {}, o: 900 } : { n, st: 'chk', now: 0, plan: 0, prem: 0, ev: 'est', o: 900, own: true }); }); }
+    case 'vat-mdel': if (!await askConfirm('Remove this line from the VAT register?')) return; return vmSave(d.key, r => { r.del = true; });
   }
 }
 async function vatCh(d, el, val) {
+  const blank = String(val).trim() === '', n = () => num(String(val).replace(/,/g, ''));
   switch (d.ch) {
-    case 'vat-f': return vatSave(s => { if (d.f === 'transfers') s.transfers = el.checked; else { const v = val.trim() === '' ? (d.f === 'rmVat' ? null : undefined) : num(val); if (d.f.startsWith('mix.')) { s.mix = s.mix || {}; if (v === undefined || v === 0) delete s.mix[d.f.slice(4)]; else s.mix[d.f.slice(4)] = v; } else s[d.f] = v === undefined ? VAT_DEF[d.f] : v; } });
-    case 'vat-ou': return vatSave(s => { s.ou = s.ou || {}; const o = s.ou[d.uid] = { ...(s.ou[d.uid] || {}) }; if (val.trim() === '') delete o[d.f]; else o[d.f] = Math.max(0, num(val)); });
-    case 'vat-new': return vatSave(s => { const n = (s.newU || []).find(x => x.id === d.nid); if (!n) return; if (d.f.startsWith('sales.')) { n.sales = n.sales || {}; const c = d.f.slice(6); if (val.trim() === '') delete n.sales[c]; else n.sales[c] = Math.max(0, num(val)); } else n[d.f] = val; });
+    case 'vat-be': ui.vatSel = val; return render();
+    case 'vat-prof': ui.vatProf = val; return render();
+    case 'vat-invym': ui.vatInvYm = val; return render();
+    case 'vat-f': return vatSave(s => { if (d.f === 'transfers') s.transfers = el.checked; else if (d.f.startsWith('mix.')) { s.mix = s.mix || {}; if (blank || !n()) delete s.mix[d.f.slice(4)]; else s.mix[d.f.slice(4)] = n(); } else s[d.f] = blank ? VAT_DEF[d.f] : n(); });
+    case 'vat-opt': return vatSave(s => { s.opt = s.opt || {}; s.opt[d.o] = { ...(s.opt[d.o] || {}) }; if (blank) delete s.opt[d.o][d.f]; else s.opt[d.o][d.f] = n(); });
+    case 'vat-co': return vatSave(s => { s.co = { ...(s.co || {}) }; if (blank) delete s.co[d.uid]; else s.co[d.uid] = val.trim(); });
+    case 'vat-m': return vmSave(d.key, r => setPath(r, d.f, d.t ? val : blank ? undefined : d.f === 'prem' ? n() : Math.max(0, n())));
+    case 'vat-map': return vmSave('vatm:map', r => { if (blank) delete r[d.c]; else r[d.c] = val; });
+    case 'vat-mixadd': if (blank) return; return vmSave(d.key, r => { r.w = r.w || {}; r.w[val] = 1; });
+    case 'vat-new': return vatSave(s => { const x = (s.newU || []).find(y => y.id === d.nid); if (!x) return; if (d.f.startsWith('sales.')) { x.sales = x.sales || {}; if (blank) delete x.sales[d.f.slice(6)]; else x.sales[d.f.slice(6)] = Math.max(0, n()); } else x[d.f] = val; });
   }
 }
 /* =====================================================================
@@ -5264,7 +5661,8 @@ const ovState = () => (ui.ov = ui.ov || { mode: 'm', traj: 'total', prev: true, 
 const ovMonths = () => { const s = ovState(); return s.mode === 'ytd' ? monthRange(fyStart(ui.ym), monthDiff(fyStart(ui.ym), ui.ym) + 1) : [ui.ym]; };
 // Actual figures only when complete (missing actuals are never zero).
 const ovA = (u, m) => { const A = regionActual(u.regionId, m), x = A.meta[u.id]; return x && x.src !== 'none' && !x.incomplete ? A.out[u.id] : null; };
-const ovB = (u, m) => openIn(u, m) && (months().includes(m) || inBudget(m)) ? unitL(u, m, 'bp') : null;
+// Months with complete actuals: the budget like for like. Other months: the full budget.
+const ovB = (u, m) => openIn(u, m) && (months().includes(m) || inBudget(m)) ? (ovA(u, m) ? likeUnit(u, m, 'bp').L : unitL(u, m, 'bp')) : null;
 const ovK = (u, m) => ovA(u, m) ? unitL(u, m, 'bench') : null;
 // Like for like over a period: months with complete actuals; budget and benchmark for the same months.
 function ovPeriod(u, ms) {
@@ -5342,6 +5740,8 @@ function ovDonut(parts, centre) {
   return `<svg viewBox="0 0 200 200" style="max-width:220px;display:block;margin:auto">${arcs}<text x="100" y="98" text-anchor="middle" font-size="13" font-weight="700">${centre || money(T)}</text><text x="100" y="114" text-anchor="middle" font-size="10" fill="var(--muted)">total</text></svg>`;
 }
 // Horizontal bars split into parts (% of a base). Parts above 100% and a negative remainder are drawn as they are.
+// Bonuses, advertising and one-off costs: shown in "Where every Rs 100 goes" only when there are any.
+const XO_PART = (...Ls) => Ls.some(L => L && L.xo) ? [{ k: 'xo', name: 'Other costs (one-off, advertising)', color: '#3f6fd1' }] : [];
 function ovStack(rows, parts, h0 = 34) {
   const max = Math.max(1, ...rows.map(r => sum(parts.map(p => Math.max(0, r[p.k] || 0)))));
   const W = 620, L = 170, w = W - L - 40, H = rows.length * h0 + 10, sx = v => v / max * w;   // drawn near real size so labels stay readable in half-width cards
@@ -5369,7 +5769,7 @@ function ovBubble(pts, xRef, yRef) {
 }
 // Waterfall: start, steps (+ favourable / − unfavourable), end.
 function ovWaterfall(start, steps, end) {
-  const W = 900, H = 330, P = { l: 70, r: 40, t: 16, b: 100 }, n = steps.length + 2, cw = (W - P.l - P.r) / n;
+  const W = 900, H = 330, P = { l: 70, r: 80, t: 16, b: 100 }, n = steps.length + 2, cw = (W - P.l - P.r) / n;
   let run = start.value; const bars = [{ ...start, a: 0, b: start.value, tot: true }];
   steps.forEach(s => { bars.push({ ...s, a: run, b: run + s.value }); run += s.value; }); bars.push({ ...end, a: 0, b: end.value, tot: true });
   const S = niceScale(bars.flatMap(b => [b.a, b.b]), true), y = v => P.t + (H - P.t - P.b) * (S.max - v) / (S.max - S.min || 1);
@@ -5473,15 +5873,15 @@ function ovBranch() {
     <div class="card"><header><h3>Branch overheads (incl. branch manager)</h3>${ovSeg('ohRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovLine({ ms: fy, series: series3(s.ohRs ? RT.oh : RT.ohp), fmt: s.ohRs ? money : v => pct(v, 1), zero: !!s.ohRs })}
       <p class="note">${s.ohRs ? 'Rupees: did spending go up?' : '% of sales: a higher % with the same rupees means sales fell short.'} Switch to see the other.</p></div></div></section>`;
   // 6. Profitability: gross contribution, Rs 100 of sales, waterfall budget → actual net contribution
-  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v }; o.nc = L.nc / v; o.rest = Math.max(0, o.nc); o.neg = o.nc; return o; };
+  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v, xo: (L.xo || 0) / v }; o.nc = L.nc / v; o.rest = Math.max(0, o.nc); o.neg = o.nc; return o; };
   const stackRows = [['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) }));
   const wf = A && B ? ovWaterfallData(A, B) : null;
   const prof = `<section id="ovs5"><h2 class="ovsec">Profitability</h2><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovLine({ ms: fy, series: series3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1), zero: !!s.gcRs })}</div>
-    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack(stackRows, [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, { k: 'rest', name: 'Operating profit (net contribution)', color: '#0a7a3a' }])}
+    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack(stackRows, [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, ...XO_PART(A, B), { k: 'rest', name: 'Operating profit (net contribution)', color: '#0a7a3a' }])}
       <p class="note">Sales here include sales to outlets. Regional costs, finance cost and tax come after operating profit.</p></div>
     <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: B.nc }, wf, { label: 'Actual operating profit', value: A.nc }) + `<p class="note">Sales volume = change in sales at the ${bl.toLowerCase()} gross profit margin; sales mix = the effect of selling more of higher- or lower-margin categories; raw material = the categories' cost % against ${bl.toLowerCase()} (as in the chart above). Other bars are the rupee differences. The bars add up exactly to the change.</p>` : '<p class="note">Needs actuals and a budget for the same months.</p>'}</div></section>`;
   // 7. Exceptions
-  return head + kpis + traj + comp + eff + wo + prof + ovExceptions(u, A, B, K, periodTxt, bl) + ovExtras('ovs7', fy, m => ({ A: ovA(u, m), B: ovB(u, m), K: ovK(u, m) }), A, B, K, bl, periodTxt);
+  return head + likeNote(ui.scope, P.got) + kpis + traj + comp + eff + wo + prof + ovExceptions(u, A, B, K, periodTxt, bl) + ovExtras('ovs7', fy, m => ({ A: ovA(u, m), B: ovB(u, m), K: ovK(u, m) }), A, B, K, bl, periodTxt);
 }
 // Budget → actual net contribution, reconciling exactly.
 function ovWaterfallData(A, B) {
@@ -5492,7 +5892,7 @@ function ovWaterfallData(A, B) {
   let flex = 0; for (const c of cats) { const rb = revC(B, c), mc = rb ? 1 - costC(B, c) / rb : mB; flex += revC(A, c) * mc; }
   const steps = [{ label: 'Sales volume', value: RA * mB - GPB }, { label: 'Sales mix', value: flex - RA * mB }, { label: 'Raw material', value: GPA - flex }, { label: 'SSCL', value: -((A.sscl || 0) - (B.sscl || 0)) },
     { label: 'Wastage', value: -(A.wastage - B.wastage) }, { label: 'Gas, packing, branch exp.', value: -((A.gaspack + A.branchExp) - (B.gaspack + B.branchExp)) },
-    { label: 'Production staff', value: -(A.prod - B.prod) }, { label: 'Sales staff', value: -(A.ss - B.ss) }, { label: 'Staff incentives', value: -((A.inc || 0) - (B.inc || 0)) }, { label: 'Branch overheads', value: -((A.oh + A.bm) - (B.oh + B.bm)) }];
+    { label: 'Production staff', value: -(A.prod - B.prod) }, { label: 'Sales staff', value: -(A.ss - B.ss) }, { label: 'Staff incentives', value: -((A.inc || 0) - (B.inc || 0)) }, { label: 'Branch overheads', value: -((A.oh + A.bm) - (B.oh + B.bm)) }, { label: 'Other costs', value: -((A.xo || 0) - (B.xo || 0)) }];
   return steps.filter(x => Math.abs(x.value) >= 0.5);
 }
 function ovExceptions(u, A, B, K, periodTxt, bl) {
@@ -5553,7 +5953,7 @@ async function histCh(d, el, val) {
 function ovScopeMonth(sc, m) {
   return Engine.m(`ovsm:${JSON.stringify(sc)}:${m}`, () => {
     const only = reportedSet(sc, m), A = only.size ? scopeL(sc, m, 'actual', only) : null;
-    const Bl = only.size ? scopeL(sc, m, 'bp', only) : null, Bf = scopeUnits(sc).some(u => ovB(u, m)) ? scopeL(sc, m, 'bp') : null, K = only.size ? scopeL(sc, m, 'bench', only) : null;
+    const Bl = only.size ? likeL(sc, m, 'bp', only) : null, Bf = scopeUnits(sc).some(u => ovB(u, m)) ? scopeL(sc, m, 'bp') : null, K = only.size ? scopeL(sc, m, 'bench', only) : null;
     const open = scopeUnits(sc).filter(u => openIn(u, m)).length;
     return { A, Bl, Bf, K, n: only.size, open };
   });
@@ -5690,11 +6090,11 @@ function ovScope() {
       <p>${[['Now', E[1][2]], ['Final budget month', E[2][2]]].filter(([, x]) => x).map(([l, x]) => { const gs = growth(E[0][2].sales, x.sales), gp = growth(E[0][2].op, x.op), gb = growth(E[0][2].br / E[0][2].sales, x.br / x.sales); return `<b>${l}</b>: sales ${gs == null ? '—' : spct(gs)} since the start of the year; profit after regional costs ${gp == null ? '—' : spct(gp)}; branch overheads per rupee of sales ${gb == null ? '—' : spct(gb)}${!exFull ? '' : gs != null && gp != null ? (Math.abs(gs) < 0.005 && Math.abs(gp) < 0.005 ? ' → no change yet' : gp >= gs ? ' → <span class="incg">profit growing faster than sales</span>' : ' → <span class="incb">profit not keeping up with sales</span>') : ''}.`; }).join('<br>')}${exFull ? '' : `<br><span class="note">The start of the year (${monthLabel(firstA)}) covers only ${reportedSet(sc, firstA).size} of ${scopeUnits(sc).filter(u => openIn(u, firstA)).length} branches, so it is not compared like for like: no verdict until all branches are in for a month.</span>`}</p>
       <p class="note">A historical and budget comparison, not a simulation. Start of the year = the first month this year with complete actuals (${monthLabel(firstA)}). Direct costs = raw material, purchases, wastage, gas & packing, branch expenses, production and sales staff and incentives. New outlets = branches opened this financial year (planned outlets).</p>` : '<p class="note">Needs a month with complete actuals this financial year.</p>'}</div></section>`;
   // Profitability
-  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v, reg: L.back / v }; o.op = (L.nc - L.back) / v; o.rest = Math.max(0, o.op); o.neg = o.op; return o; };
+  const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: (L.oh + L.bm) / v, xo: (L.xo || 0) / v, reg: L.back / v }; o.op = (L.nc - L.back) / v; o.rest = Math.max(0, o.op); o.neg = o.op; return o; };
   const wf = A && B ? ovWaterfallData(A, B) : null;
   const prof = `<section id="ovr7"><h2 class="ovsec">Profitability</h2><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovLine({ ms: fy, series: trend3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1), zero: !!s.gcRs })}</div>
     <div class="card"><h3>Operating profit and cash profit</h3>${ovLine({ ms: fy, series: [{ name: 'Operating profit (actual)', vals: fy.map(m => (ovScopeMonth(sc, m).A || {}).nc ?? null), color: C_ACT }, { name: `Operating profit (${bl.toLowerCase()}, same branches)`, vals: fy.map(m => { const x = ovScopeMonth(sc, m), L = x.A ? x.Bl : x.Bf; return L ? L.nc : null; }), color: C_BUD, dash: '7 5' }, { name: 'Cash profit (actual)', vals: fy.map(m => (ovScopeMonth(sc, m).A || {}).pac ?? null), color: '#0a7a3a', dash: '2 4' }], zero: true })}</div>
-    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack([['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) })), [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, { k: 'reg', name: 'Regional costs', color: '#1d9aa6' }, { k: 'rest', name: 'Profit after regional costs', color: '#0a7a3a' }])}</div>
+    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack([['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) })), [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch overheads', color: '#5b6662' }, ...XO_PART(A, B), { k: 'reg', name: 'Regional costs', color: '#1d9aa6' }, { k: 'rest', name: 'Profit after regional costs', color: '#0a7a3a' }])}</div>
     <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: B.nc }, wf, { label: 'Actual operating profit', value: A.nc }) + '<p class="note">Same branches and months on both sides. The bars add up exactly to the change.</p>' : '<p class="note">Needs actuals and a budget for the same months.</p>'}</div></section>`;
   // Exceptions: each branch's, plus regional costs; one line per branch and item
   const ex = []; for (const u of units) { const p = PU[u.id]; if (!p.A || !p.B) continue; ovExceptionRows(u, p.A, p.B).forEach(x => ex.push({ ...x, where: u })); }
@@ -5704,7 +6104,7 @@ function ovScope() {
     ${ex.sort((a, b) => a.impact - b.impact).slice(0, 25).map(x => `<tr><td>${x.where ? `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${x.where.id}">${esc(x.where.name)}</button>` : esc(name)}</td><td><span class="pill ${x.sev}">${x.sev === 'bad' ? 'Act' : 'Watch'}</span> ${esc(x.what)}</td><td>${f(x, x.a)}</td><td>${f(x, x.b)}</td><td>${x.isPts ? spts(x.a - x.b) : spct(x.b ? (x.a - x.b) / Math.abs(x.b) : null)}</td><td class="incb">${money(x.impact)}</td><td><button class="linkbtn" data-act="ov-var">Variance analysis →</button></td></tr>`).join('')}</tbody></table></div>${ex.length > 25 ? `<p class="note">The 25 largest of ${ex.length}.</p>` : ''}` : `<p>${A ? 'Nothing beyond the alert levels in Set-up.' : 'Needs actuals.'}</p>`}
     <p class="note">Each branch against its own ${bl.toLowerCase()} for the months it reported; largest effect first. Alert levels from Set-up (watch ${CFG().alerts.amber}%, act ${CFG().alerts.red}%).</p></div></section>`;
   const extras = ovExtras('ovr9', fy, m => { const x = ovScopeMonth(sc, m); return { A: x.A, B: x.A ? x.Bl : x.Bf, K: x.K }; }, A, B, K, bl, periodTxt);
-  return head + kpis + sales + prods + heat + costs + inter + expan + prof + excs + extras;
+  return head + likeNote(sc, P.got) + kpis + sales + prods + heat + costs + inter + expan + prof + excs + extras;
 }
 // Exception rows for one branch (shared with the branch page).
 function ovExceptionRows(u, A, B) {
@@ -5907,6 +6307,7 @@ document.addEventListener('click', async e => {
     case 'mgr-undo': { const it = mgrItems(ui.mgr).find(i => i.ev.key === d.key && i.id === d.id); if (!it) return; if (Leg.on()) return mgrTick(d, false, ''); await saveEvent(d.key, r => { const x = r.items.find(z => z.id === d.id); if (x) delete x.reported; }); return render(); }
     case 'wi-reset': ui[d.w] = {}; return go();
     case 'step': return stepAction(d, +d.d);
+    case 'one-del': { const u = unitById(d.uid); if (!u || !can.plan()) return; await updPlan(u, PYM(), p => { const L = oneList(p).filter((x, i) => i !== +d.i); if (L.length) p.one = L; else delete p.one; }); return go(); }
     case 'preset': { const u = unitById(d.uid); await updPlan(u, PYM(), p => { if (p[d.f]) delete p[d.f][d.k]; }); const key = `dec:chg:${u.id}:${PYM()}:${d.f === 'sales' ? 'sales' : 'rm'}.${d.k}`; const dc = Store.get(key); if (dc && dc.status !== 'tasked') await Store.del(key); return go(); }
     case 'cat-remove': {
       if (!await needUnlock('Removing a category from a branch changes its base figures.')) return;
@@ -5978,6 +6379,7 @@ document.addEventListener('click', async e => {
       const b = currentBudget();
       if (!await needApprove(b ? 'Replacing the approved budget needs the admin password.' : 'Approving the budget needs the admin password.')) return;
       const ms = perMonths('bud'), fy = ms.length === 1 ? monthLabel(ms[0]) : `${monthLabel(ms[0])} – ${monthLabel(ms[ms.length - 1])}`;
+      const notDone = openMonthsBehind(ms); if (notDone.length && !await askConfirm(`Some months are not submitted yet, but the plan for the month after starts from them. If they are only part entered, the budget will be wrong.\n\n${notDone.join('\n')}\n\nPress OK to approve anyway, or Cancel to check them first.`)) return;
       const name = await askText(b ? 'Name for the new budget' : 'Name for the budget', `Budget ${fy}${b ? ' (revised)' : ''}`); if (name == null) return;
       const snap = { ...snapshotBudget(name.trim() || `Budget ${fy}`, ms), approvedBy: 'Admin' };
       // the new approval replaces the earlier budget for its months; a revision inside the current period keeps the rest of that period
@@ -6172,7 +6574,7 @@ document.addEventListener('change', async e => {
   switch (ch) {
     case 'ym': ui.ym = val; ui.per.var = null; ui.per.wi = null; return render();
     case 'planym': ui.planToday = val === 'today'; if (val !== 'today') { ui.ym = val; ui.per.var = null; ui.per.wi = null; } return render();
-    case 'planstart': await saveCfg(c => { c.plan.start = val; }); return render();
+    case 'planstart': return movePlanStart(val);
     case 'plann': await saveCfg(c => { c.plan.n = +val; }); return render();
     case 'per': { const p = { ...perGet(d.key) }; p[d.f] = d.f === 'n' ? +val : val; ui.per[d.key] = p; if (d.key === 'var' || d.key === 'wi') { /* keep */ } return render(); }
     case 'showcats': ui.showCats = el.checked; return render();
@@ -6199,6 +6601,10 @@ document.addEventListener('change', async e => {
     }
     case 'hcpay': return setStaff(unitById(ui.scope.id), PYM(), d.g, 'pay' + d.gr, val.trim() === '' ? undefined : num(val));
     case 'hcinc': return setStaff(unitById(ui.scope.id), PYM(), d.g, 'inc', val.trim() === '' ? undefined : num(val));
+    case 'adv': { const u = unitById(d.uid); if (!u || !can.plan()) return render(); await updPlan(u, PYM(), p => { if (val.trim() === '') delete p.adv; else p.adv = Math.max(0, num(val)); }); return render(); }
+    case 'one': { const u = unitById(d.uid), i = +d.i; if (!u || !can.plan()) return render();
+      await updPlan(u, PYM(), p => { const L = [...oneList(p)], x = { ...(L[i] || {}) }; if (d.f === 'n') x.n = val.trim(); else if (val.trim() === '') delete x.v; else x.v = Math.max(0, num(val));
+        if (!x.n && !isNum(x.v)) L.splice(i, 1); else L[Math.min(i, L.length)] = x; if (L.length) p.one = L; else delete p.one; }); return render(); }
     case 'capex': {
       const u = unitById(d.uid), ym = PYM(); await updPlan(u, ym, p => { if (val === '') delete p[d.k]; else p[d.k] = num(val); });
       const p = planRec(u)[ym] || {}, cx = num(p.capex), mt = num(p.maint);
@@ -6231,6 +6637,8 @@ document.addEventListener('change', async e => {
       const ev = Store.get(d.key); if (ev && ev.status === 'done') { toast('All tasks done: the event is complete.'); ui.openTask = null; }
       return render();
     }
+    case 'act-xn': { const n = val.trim(); if (!n || !can.actuals()) return render(); const key = `${d.prefix}:${d.period}`; if ((Store.get(key) || {}).submitted) return render();
+      await updRec(key, r => { r.v = r.v || {}; r.v.xc = { ...(r.v.xc || {}) }; if (!isNum(r.v.xc[n])) r.v.xc[n] = 0; r.at = new Date().toISOString(); }, { v: {} }); return render(); }
     case 'actual': {
       const key = `${d.prefix}:${d.period}`, rec = Store.get(key);
       if (rec && rec.submitted) { toast('This month is locked.'); return render(); }
@@ -6260,7 +6668,7 @@ document.addEventListener('change', async e => {
       if (!isBaseEd()) return render();
       { const u = unitById(d.uid), X = val.startsWith('u:') ? unitById(val.slice(2)) : null;
         if (X && !supplierMakes(X, d.k)) { toast(`${X.name} doesn't make ${catById(d.k).name} itself, so it can't supply it.`); return render(); }
-        if (u.type === 'main' && (val.startsWith('u:') || val === 'out')) { const buyers = unitsIn(u.regionId).filter(w => w.id !== u.id && w.cats.includes(d.k) && (((Store.get('base:' + w.id) || {}).src || {})[d.k] === 'u:' + u.id || (!((Store.get('base:' + w.id) || {}).src || {})[d.k] && srcOf(w, d.k).from === u.id)));
+        if (u.type === 'main' && (val.startsWith('u:') || val === 'out')) { const buyers = unitsIn(u.regionId).filter(w => w.id !== u.id && w.cats.includes(d.k) && srcOf(w, d.k).from === u.id);
           if (buyers.length) { toast(`${buyers.map(w => w.name).join(', ')} get${buyers.length === 1 ? 's' : ''} ${catById(d.k).name} from ${u.name}. Change where ${buyers.length === 1 ? 'it gets' : 'they get'} it first.`); return render(); } } }
       await updRec('base:' + d.uid, b => { b.src = b.src || {}; b.src[d.k] = val; (b.small || []).forEach(x => { x.cats = (x.cats || []).filter(c => c !== d.k); if (val === 'sm:' + x.id) x.cats.push(d.k); }); });
       return render();
