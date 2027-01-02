@@ -231,7 +231,9 @@ tr.sel > td { box-shadow: inset 0 0 0 9999px rgba(46,125,50,.08); }
 .hb-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hb-v { text-align: right; font-weight: 600; }
 .hb-b { display: flex; height: 16px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .hb-b span { display: block; height: 100%; background: var(--s1); } .hb-b span.s { background: var(--s2); } .hb-b span.g { background: var(--good); }
-table.heat td { font-weight: 600; } .hm-g { background: var(--good-soft); color: var(--good); } .hm-a { background: var(--warn-soft); color: var(--warn); } .hm-r { background: var(--bad-soft); color: var(--bad); } .hm-n { color: var(--muted); background: var(--surface-2); }
+table.ovmiss td { white-space: normal; vertical-align: top; text-align: left; font-size: 13px; } table.ovmiss th { text-align: left; } table.ovmiss td:first-child { white-space: nowrap; }
+table.heat td { font-weight: 600; } table.heat th { white-space: normal; vertical-align: bottom; } table.heat th, table.heat td { padding-left: 6px; padding-right: 6px; }
+.grid2 .tw th { white-space: normal; vertical-align: bottom; } .grid2 .tw th, .grid2 .tw td { padding-left: 5px; padding-right: 5px; } .hm-g { background: var(--good-soft); color: var(--good); } .hm-a { background: var(--warn-soft); color: var(--warn); } .hm-r { background: var(--bad-soft); color: var(--bad); } .hm-n { color: var(--muted); background: var(--surface-2); }
 .cols { display: flex; gap: 10px; align-items: flex-end; overflow-x: auto; padding-top: 8px; }
 .col { min-width: 74px; text-align: center; font-size: 12px; } .col-b { height: 150px; display: flex; gap: 3px; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); }
 .col-b span { width: 20px; display: block; } .col-b .i { background: var(--s1); } .col-b .sv { background: var(--good); } .col-l { font-weight: 600; margin-top: 3px; } .col-v { color: var(--muted); }
@@ -262,11 +264,17 @@ table.heat td { font-weight: 600; } .hm-g { background: var(--good-soft); color:
 .segbar .ok { background: var(--good-soft); color: var(--good); } .segbar .no { background: var(--bad-soft); color: var(--bad); } .segbar .na { background: var(--surface-2); color: var(--muted); }
 tr.sub > td { border-bottom: 1px solid var(--line); padding-top: 0; }
 /* Overview */
-.ovsec { color: var(--brown); margin: 22px 0 8px; font-size: 18px; font-weight: 700; }
+.ovsec { --oc: #0b5d3b; color: #fff; background: var(--oc); margin: 22px 0 10px; padding: 7px 14px; border-radius: 8px; font-size: 18px; font-weight: 700; }
+.ovsec.o1 { --oc: #1c62b5; } .ovsec.o2 { --oc: #b84a0c; } .ovsec.o3 { --oc: #5a3fc4; } .ovsec.o4 { --oc: #0b6a7c; } .ovsec.o5 { --oc: #0a7a3a; } .ovsec.o6 { --oc: #a3122a; } .ovsec.o7 { --oc: #7a4b12; }
+#main .ovsec ~ .card, #main .ovsec ~ .grid2 .card { border-top: 3px solid #b9c6d3; }
+#main .o1 ~ .card, #main .o1 ~ .grid2 .card { border-top-color: #257de0; } #main .o2 ~ .card, #main .o2 ~ .grid2 .card { border-top-color: #eb6834; } #main .o3 ~ .card, #main .o3 ~ .grid2 .card { border-top-color: #6a4ce2; } #main .o4 ~ .card, #main .o4 ~ .grid2 .card { border-top-color: #0b8ba3; } #main .o5 ~ .card, #main .o5 ~ .grid2 .card { border-top-color: #0a9a48; } #main .o6 ~ .card { border-top-color: #c0362f; }
+.ovsrc { max-width: none; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px; background: #e4f5ea; } .ovsrc.b { background: #fff3d6; } .ovsrc.m { background: #eaf2fd; }
+.newname { grid-column: 1 / -1; background: #fff6e6; border: 2px solid #f2a600; border-radius: 8px; padding: 10px; }
 .ovdate { font-weight: 700; font-size: 14px; color: var(--ink); }
 .ovnav { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; } .ovnav a { color: var(--green); }
 .ovkpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .ovk { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+#main .ovk:nth-child(3n+1), .ovpdf .ovk:nth-child(3n+1), .ovp-body .ovk:nth-child(3n+1) { background: #eef5fd; } #main .ovk:nth-child(3n+2), .ovpdf .ovk:nth-child(3n+2), .ovp-body .ovk:nth-child(3n+2) { background: #eefaf3; } #main .ovk:nth-child(3n), .ovpdf .ovk:nth-child(3n), .ovp-body .ovk:nth-child(3n) { background: #fff6e6; }
 .ovk.good { border-left-color: var(--good); } .ovk.warn { border-left-color: #e0a800; } .ovk.bad { border-left-color: var(--bad); }
 .ovk .lab { font-size: 11.5px; color: var(--green); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; } .ovk .v { font-size: 22px; font-weight: 800; } .ovk .sub { font-size: 12px; color: var(--muted); }
 .dotc { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
@@ -288,7 +296,8 @@ section[id^="ovs"] { scroll-margin-top: 150px; }
 @media print {
   .ovpdf .ovpdf-sec { break-before: page; } .ovpdf .ovpdf-sec.ovpdf-first { break-before: auto; }
   .ovpdf .ovpdf-blk { break-inside: avoid; margin-bottom: 10px; }
-  .ovpdf .grid2 { display: grid !important; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ovpdf .grid2 { display: grid !important; grid-template-columns: 1fr 1fr; gap: 14px; } .ovpdf .ovpdf-blk:has(> .grid2) { break-inside: auto; } .ovpdf .grid2 .card { break-inside: avoid; } .ovpdf .grid2 .card:has(table) { break-inside: auto; }
+  .ovpdf .ovsrc { font-size: 11px; padding: 5px 9px; margin: 0; } .ovpdf .ovpdf-blk:has(> .ovsrc) { margin-bottom: 4px; } .ovpdf .grid2 table { font-size: 10px; } .ovpdf .grid2 .tw td, .ovpdf .grid2 .tw th { padding-top: 2px; padding-bottom: 2px; } .ovpdf .grid2 .chart svg { max-height: 215px; }
   .ovpdf .ovkpis { grid-template-columns: repeat(4, 1fr); }
   .ovpdf .ovsec { font-size: 15px; margin: 0 0 6px; }
   .ovpdf .chart svg { max-height: 300px; }
@@ -1329,7 +1338,7 @@ function regionBench(rid, ym, src = 'actual') {
     const us = Object.keys(srcOut).map(unitById);
     for (const [id, AL] of Object.entries(srcOut)) { const L = blankL(); Object.assign(L.salesC, AL.salesC); L.capex = AL.capex || 0; L.bm = AL.bm; L.fin = AL.fin || 0; out[id] = L; }
     const incOf = Object.fromEntries(Object.entries(srcOut).map(([id, AL]) => [id, { ...(AL.incS || {}) }])); // incentives: no benchmark, taken as they are
-    const bx = { mode: src === 'actual' ? 'actual' : src === 'budget' ? 'budget' : 'plan', ym };
+    const bx = { mode: src === 'actual' ? 'actual' : src === 'budget' || (src === 'bp' && inBudget(ym)) ? 'budget' : 'plan', ym };
     setSupply(us, out, false, bx);
     for (const u of us) {
       const L = out[u.id], AL = srcOut[u.id], S = sum(Object.values(L.salesC)), SV = sum(Object.values(L.supC || {}));
@@ -1340,6 +1349,8 @@ function regionBench(rid, ym, src = 'actual') {
       } else {
         const K = B.bakery, O = B.outlet, outlet = isOutletType(u);
         costCats(u).forEach(c => { if (isSupplied(u, c)) return; const r = isNum(K.rm[c]) ? +K.rm[c] : 50; L.rmC[c] = ((L.salesC[c] || 0) + ((L.supC || {})[c] || 0)) * r / 100; });
+        // On budgeted sales (Overview): a category taken off the branch since then still costs something: its own ratio, else the budget's.
+        if (src === 'bp') { const now = new Set(costCats(u)); for (const c of Object.keys(L.salesC)) if (!now.has(c) && L.salesC[c]) L.rmC[c] = isNum(K.rm[c]) ? L.salesC[c] * K.rm[c] / 100 : ((AL.rmC || {})[c] || 0) + ((AL.trC || {})[c] || 0); }
         if (outlet) { L.wastage = S * num(O.wastage) / 100; L.gaspack = S * num(O.gaspack) / 100; L.branchExp = S * num(O.delivery) / 100; L.ss = S * num(O.staff) / 100; L.oh = S * num(O.oh) / 100; L.bm = S * num(O.mgr) / 100; }
         else { L.wastage = S * num(K.wastage) / 100; L.gaspack = (S + SV) * num(K.gaspack) / 100; L.branchExp = S * num(K.branchExp) / 100; L.ss = S * num(K.ss) / 100; L.oh = S * num(K.oh) / 100; L.bm = S * num(K.bm) / 100; }
       }
@@ -1406,6 +1417,7 @@ function unitL(u, ym, kind) {
   if (kind === 'plan') return openIn(u, ym) ? regionPlan(u.regionId, ym)[u.id] || null : null;
   if (kind === 'actual') return regionActual(u.regionId, ym).out[u.id] || null;
   if (kind === 'bench') return regionBench(u.regionId, ym)[u.id] || null;
+  if (kind === 'benchP') return regionBench(u.regionId, ym, 'bp')[u.id] || null; // benchmark ratios × budgeted (or planned) sales
   if (kind === 'benchB') return regionBench(u.regionId, ym, currentBudget() ? 'budget' : 'plan')[u.id] || null;
   if (kind === 'base') return baseRegionPL(u.regionId)[u.id] || null;
   if (kind === 'budget') { const b = currentBudget(), L = b && b.data[u.id] ? b.data[u.id][ym] || null : null; return L ? Engine.m(`bl:${u.id}:${ym}`, () => withSscl(L.inc == null ? { ...L, inc: 0, incS: {} } : L, ym)) : L; } // budgets approved before incentives were added
@@ -1594,7 +1606,7 @@ const XLSX = (() => {
    Salgado Budget Planner · shell, menu, header, PIN, overview, planner, decisions
    ===================================================================== */
 const ui = {
-  scope: { kind: 'group' }, tab: 'planner', gate: null, ym: null, setup: null, menu: false, unlockUntil: 0, staffView: false,
+  scope: { kind: 'group' }, tab: 'overview', gate: null, ym: null, setup: null, menu: false, unlockUntil: 0, staffView: false,
   wiB: {}, wiA: {}, planToday: false, daily: false, varRep: 1, varSep: false, actType: 'month', actPeriod: null,
   decTab: 'pending', openTask: null, baseSel: null, showCats: false, menuRegion: null, setupOpen: false,
   per: {}, // period pickers: bud {from, n}; wi / var {from, to}
@@ -1614,7 +1626,7 @@ function perPicker(key, label) {
     ${p.n != null ? `<label class="note">for <select id="per-${key}-n" data-ch="per" data-key="${key}" data-f="n">${Array.from({ length: 24 }, (_, i) => i + 1).map(n => `<option value="${n}"${n === p.n ? ' selected' : ''}>${n} month${n > 1 ? 's' : ''}</option>`).join('')}</select></label>`
       : `<label class="note">to <select id="per-${key}-to" data-ch="per" data-key="${key}" data-f="to">${opts(p.to)}</select></label>`}</div>`;
 }
-const TABS = [['planner', 'Monthly planner'], ['decisions', 'Tasks & Actions'], ['budgets', 'Budgets'], ['actuals', 'Enter actuals'], ['pnl', 'Actual P&L'], ['variance', 'Variance analysis'], ['staffeff', 'Staff efficiency'], ['rmt', 'Raw materials'], ['pcmp', 'Price comparison'],
+const TABS = [['overview', 'Overview'], ['planner', 'Monthly planner'], ['decisions', 'Tasks & Actions'], ['budgets', 'Budgets'], ['actuals', 'Enter actuals'], ['pnl', 'Actual P&L'], ['variance', 'Variance analysis'], ['staffeff', 'Staff efficiency'], ['rmt', 'Raw materials'], ['pcmp', 'Price comparison'],
   ['incentives', 'Staff incentives'], ['vat', 'VAT readiness']];
 const SETUP = [['structure', 'Group structure'], ['split', 'Regional cost distribution'], ['disc', 'Transfer discounts'], ['tax', 'Tax'], ['bench', 'Benchmark ratios & categories'], ['base', 'Base figures (today)'], ['settings', 'Settings, backup & passwords']];
 
@@ -1730,7 +1742,7 @@ function render() {
   const y = window.scrollY, asideTop = ($('aside.levers') || {}).scrollTop || 0;
   const twPos = [...document.querySelectorAll('#main .tw')].map(e => [e.scrollLeft, e.scrollTop]);
   if (isMarketing()) { if (ui.setup) ui.setup = null; if (ui.tab === 'incentives') ui.tab = 'overview'; if (ui.tab === 'actuals') ui.tab = 'pnl'; } // Marketing: no Set-up, no incentives, and not the entry screen (it shows salaries)
-  if (!TABS.some(t => t[0] === ui.tab)) ui.tab = 'planner';
+  if (!TABS.some(t => t[0] === ui.tab)) ui.tab = 'overview';
   if (ui.setup && !SETUP.some(t => t[0] === ui.setup)) ui.setup = null;
   let body;
   if (ui.setup) body = `<main class="shell full"><section>${setupHtml()}</section></main>`;
@@ -1992,10 +2004,10 @@ function benchBars(rows, bl) {
   const bar = (v, x, color, label, op) => v == null || !isFinite(v) ? '' : `<rect x="${x}" y="${y(v)}" width="${bw - 3}" height="${y(0) - y(v)}" fill="${color}" opacity="${op || 1}"><title>${label}: ${pct(v, 0)} of benchmark</title></rect><text x="${x + bw / 2 - 1}" y="${y(v) - 3}" font-size="10" text-anchor="middle" fill="var(--ink)">${pct(v, 0)}</text>`;
   if (!rows.some(r => r.k)) return '<p class="note">No benchmark figures yet: set the benchmark ratios and enter base figures.</p>';
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Budget and actual as % of benchmark">
-    ${[0, .5, 1, Math.round(max * 10) / 10 > 1.5 ? 1.5 : null].filter(v => v != null).map(t => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 1 ? 'var(--brown)' : 'var(--line)'}" ${t === 1 ? 'stroke-dasharray="4 3"' : ''}/><text x="${P.l - 4}" y="${y(t) + 4}" font-size="10" text-anchor="end" fill="var(--muted)">${pct(t, 0)}</text>`).join('')}
-    ${rows.map((r, i) => { const x = P.l + gw * i + gw * 0.1; return bar(r.k ? 1 : null, x, 'var(--brown)', 'Benchmark', .55) + bar(r.bi, x + bw, 'var(--s1)', bl, .45) + bar(r.ai, x + bw * 2, 'var(--s1)', 'Actual') +
-      `<text x="${P.l + gw * i + gw / 2}" y="${H - 26}" font-size="10.5" text-anchor="middle" fill="var(--ink)">${esc(r.label.replace(' to sales', ''))}</text><text x="${P.l + gw * i + gw / 2}" y="${H - 12}" font-size="10" text-anchor="middle" fill="var(--muted)">bench ${pct(r.k)} of sales</text>`; }).join('')}</svg>
-    <div class="legend"><span><i style="background:var(--brown);opacity:.55"></i>Benchmark (100%)</span><span><i style="background:var(--s1);opacity:.45"></i>${esc(bl)}</span><span><i style="background:var(--s1)"></i>Actual</span></div></div>`;
+    ${[0, .5, 1, Math.round(max * 10) / 10 > 1.5 ? 1.5 : null].filter(v => v != null).map(t => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 1 ? C_REF : 'var(--line)'}" ${t === 1 ? 'stroke-dasharray="4 3"' : ''}/><text x="${P.l - 4}" y="${y(t) + 4}" font-size="10" text-anchor="end" fill="var(--muted)">${pct(t, 0)}</text>`).join('')}
+    ${rows.map((r, i) => { const x = P.l + gw * i + gw * 0.1; return bar(r.k ? 1 : null, x, C_REF, 'Benchmark', 1) + bar(r.bi, x + bw, C_BUD, bl, 1) + bar(r.ai, x + bw * 2, C_ACT, 'Actual') +
+      `<text x="${P.l + gw * i + gw / 2}" y="${H - 26}" font-size="10.5" text-anchor="middle" fill="var(--ink)">${esc(r.label.replace(' to sales', '').replace('Branch and regional overheads', 'Overheads'))}</text><text x="${P.l + gw * i + gw / 2}" y="${H - 12}" font-size="10" text-anchor="middle" fill="var(--muted)">bench ${pct(r.k)} of sales</text>`; }).join('')}</svg>
+    <div class="legend"><span><i style="background:${C_REF}"></i>Benchmark (100%)</span><span><i style="background:${C_BUD}"></i>${esc(bl)}</span><span><i style="background:${C_ACT}"></i>Actual</span></div></div>`;
 }
 
 // ---------- Monthly planner ----------
@@ -2161,10 +2173,19 @@ function noFromUnit(u) {
     if (s.how === 'main') src[c] = 'u:' + s.from;
     else if (s.how === 'small' || s.how === 'own') { const k = kitchens.find(x => x.old === (s.how === 'own' ? 'own:' + s.key : s.key)); src[c] = k ? 'sm:' + k.id : 'out'; }
     else src[c] = 'out';
-    if (s.how !== 'main') { const base = num(b.sales[c]) + num(sup[c]); rm[c] = base ? Math.round(num(b.rm[c]) / base * 1000) / 10 : 0; } });
+    if (s.how !== 'main') { const base = num(b.sales[c]) + num(sup[c]); rm[c] = base && num(b.rm[c]) ? Math.round(num(b.rm[c]) / base * 1000) / 10 : null; } }); // no cost on the old branch: left empty, so the form asks
   kitchens.forEach(k => delete k.old);
   return { type: ['outlet', 'large', 'franchise'].includes(u.type) ? u.type : 'large', cats: u.cats.slice(), src, disc: { ...b.disc }, rm, sales: { ...b.sales }, kitchens, pack: b.pack,
     wastage: S ? Math.round(num(b.wastage) / S * 1000) / 10 : 0, branchExp: num(b.branchExp), oh: num(b.oh), ss: num(b.ss), bm: num(b.bm), ssSen: num(b.ssSen), ssJun: num(b.ssJun), fin: num(b.fin) };
+}
+// The % boxes that are still empty, as [box id, name]. An empty box is not a zero: the form asks for it (0 must be typed).
+function noBlank(n) {
+  const c = CFG(), out = [], ask = (v, path, l) => { if (!isNum(v)) out.push(['no-' + path.replace(/\./g, '-'), l]); };
+  (n.kitchens || []).forEach((k, i) => ask(k.gas, `kitchens.${i}.gas`, `gas % of ${k.name || 'the kitchen'}`));
+  n.cats.filter(k => num(n.sales[k])).forEach(k => { const v = n.src[k] || (supplierChoices({ id: '' }, k, n.rid)[0] || ['out'])[0], X = v.startsWith('u:') && unitById(v.slice(2));
+    if (X) { if (!isNum(((c.disc || {})[X.regionId] || {})[k])) ask(n.disc[k], 'disc.' + k, `discount % of ${catById(k).name}`); } else ask(n.rm[k], 'rm.' + k, `${v === 'out' ? 'cost' : 'raw material'} % of ${catById(k).name}`); });
+  ask(n.pack, 'pack', 'packing %'); ask(n.wastage, 'wastage', 'wastage %');
+  return out;
 }
 // A fresh copy for the form: new kitchen ids, sources pointed at them.
 function noFresh(no, rid) {
@@ -2197,14 +2218,13 @@ function openingCard(sc, ym) {
     <label class="fld"><span>Senior staff</span>${fIn(`kitchens.${i}.sen`, k.sen)}</label><label class="fld"><span>Junior staff</span>${fIn(`kitchens.${i}.jun`, k.jun)}</label><label class="fld"><span>Total staff cost (Rs a month)</span>${fIn(`kitchens.${i}.cost`, k.cost)}</label><label class="fld"><span>Gas % (of what it makes)</span>${fIn(`kitchens.${i}.gas`, k.gas)}</label></div>
     <button class="btn sm danger" data-act="no-kdel" data-i="${i}">Remove kitchen</button></div>`).join('');
   return `<div class="card"><header><h2>New outlet opening in ${monthLabel(ym)}</h2><button class="btn sm" data-act="no-cancel">Cancel</button></header>${list}
-    <div class="lv-h">1 · The outlet</div><div class="form">${regs.length > 1 ? `<label class="fld"><span>Region</span><select id="no-rid" data-ch="no" data-f="rid" data-type="txt">${regs.map(r => `<option value="${r.id}"${r.id === n.rid ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>` : ''}
-      <label class="fld"><span>Type</span><select id="no-type" data-ch="no" data-f="type" data-type="txt">${[['outlet', 'Small branch / outlet'], ['large', 'Large branch'], ['franchise', 'Franchise']].map(([v, l]) => `<option value="${v}"${n.type === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="fld"><span>Name</span><input class="txt" id="no-name" data-ch="no" data-f="name" data-type="txt" value="${esc(n.name || '')}" placeholder="e.g. Hali-Ela outlet"></label></div>
+    <div class="lv-h">1 · The outlet</div><div class="form"><label class="fld newname"><span><b>Name of this new outlet</b> (needed)${n.fromName ? ` · figures copied from ${esc(n.fromName)}, which keeps its own name` : ''}</span><input class="txt" id="no-name" data-ch="no" data-f="name" data-type="txt" value="${esc(n.name || '')}" placeholder="e.g. Kandy outlet" maxlength="80"></label>${regs.length > 1 ? `<label class="fld"><span>Region</span><select id="no-rid" data-ch="no" data-f="rid" data-type="txt">${regs.map(r => `<option value="${r.id}"${r.id === n.rid ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>` : ''}
+      <label class="fld"><span>Type</span><select id="no-type" data-ch="no" data-f="type" data-type="txt">${[['outlet', 'Small branch / outlet'], ['large', 'Large branch'], ['franchise', 'Franchise']].map(([v, l]) => `<option value="${v}"${n.type === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <div class="lv-h">2 · Product categories it will sell</div><div>${catsOfKind('bakery').map(k => `<label class="tick" style="display:inline-flex;color:var(--ink);font-size:13px;margin:2px 12px 2px 0"><input type="checkbox" data-ch="no-cat" data-k="${k.id}" ${n.cats.includes(k.id) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('')}</div>
     <div class="lv-h">3 · Small kitchens (items made in-house)</div>${kits}<button class="btn sm" data-act="no-kadd">+ Add a small kitchen</button>
     ${n.cats.length ? `<div class="lv-h">4 · Where each category comes from, and its sales in the first month</div><div class="tw"><table><thead><tr><th>Category</th><th>Sales (Rs a month)</th><th class="l">Comes from</th><th>Discount / cost</th></tr></thead><tbody>${rows}
       <tr class="total"><td>Total</td><td>${money(sum(n.cats.map(k => num(n.sales[k]))))}</td><td></td><td></td></tr></tbody></table></div>
-      <p class="note">From a main branch: bought at the selling price less the discount (30% on Rs 100,000 = Rs 70,000). Kitchen items: enter the raw material %. Bought outside: enter the cost %.</p>` : ''}
+      <p class="note">From a main branch: bought at the selling price less the discount (30% on Rs 100,000 = Rs 70,000). Kitchen items: enter the raw material %. Bought outside: enter the cost %. Don't leave a % empty: type 0 if there is really no cost.</p>` : ''}
     <div class="lv-h">5 · Costs</div><div class="form"><label class="fld"><span>Packing % (on all it doesn't make in a kitchen)</span>${fIn('pack', n.pack)}</label><label class="fld"><span>Wastage % (of its sales)</span>${fIn('wastage', n.wastage)}</label>
       ${[['branchExp', 'Branch expenses'], ['oh', 'Branch overheads (incl. the manager\'s pay)'], ['ss', 'Sales & service staff'], ['fin', 'Finance cost (e.g. loan interest)']].map(([k, l]) => `<label class="fld"><span>${l} (Rs a month)</span>${fIn(k, n[k])}</label>`).join('')}<label class="fld"><span>Sales staff: senior</span>${fIn('ssSen', n.ssSen)}</label><label class="fld"><span>Sales staff: junior</span>${fIn('ssJun', n.ssJun)}</label></div>
     <div class="btns" style="margin-top:10px"><button class="btn primary" data-act="opening-add">Add ${esc(n.name || 'the new outlet')}, opening ${monthLabel(ym)}</button></div>
@@ -5796,19 +5816,75 @@ async function vatCh(d, el, val) {
    ===================================================================== */
 // ---------- Period ----------
 const fyStart = ym => +ym.slice(5, 7) >= 4 ? `${ym.slice(0, 4)}-04` : `${+ym.slice(0, 4) - 1}-04`;
-const fyMonths = ym => monthRange(fyStart(ym), 12);
+const rmTot = () => false, rmNoCat = () => false; // one raw material total for a month: not in the trainer, so never the case
+const OV_FROM = '2026-11'; // the Overview begins here: actuals are entered from this month. Earlier months stay in the planner; last year's sales still show.
+const fyMonths = ym => { const a = monthRange(fyStart(ym), 12), b = a.filter(m => m >= OV_FROM); return b.length ? b : a; };
 const fyLabel = ym => { const y = +fyStart(ym).slice(0, 4); return `${y}/${String(y + 1).slice(2)}`; };
 const ovState = () => (ui.ov = ui.ov || { mode: 'm', traj: 'total', prev: true, met: 'cmb', unit: '_', diff: false, wRs: false, ohRs: false, gcRs: false, ref: 'b' });
-const ovMonths = () => { const s = ovState(); return s.mode === 'ytd' ? monthRange(fyStart(ui.ym), monthDiff(fyStart(ui.ym), ui.ym) + 1) : [ui.ym]; };
+const ovMonths = () => { const s = ovState(); const ms = s.mode === 'ytd' ? fyMonths(ui.ym).filter(m => m <= ui.ym) : []; return ms.length ? ms : [ui.ym]; };
 // Actual figures only when complete (missing actuals are never zero).
 const ovA = (u, m) => { const A = regionActual(u.regionId, m), x = A.meta[u.id]; return x && x.src !== 'none' && !x.incomplete ? A.out[u.id] : null; };
 // Months with complete actuals: the budget like for like. Other months: the full budget.
-const ovB = (u, m) => openIn(u, m) && (months().includes(m) || inBudget(m)) ? (ovA(u, m) ? likeUnit(u, m, 'bp').L : unitL(u, m, 'bp')) : null;
-const ovK = (u, m) => ovA(u, m) ? unitL(u, m, 'bench') : null;
+const ovB = (u, m) => ovTag(u, m, 'b', ovB0(u, m));
+const ovB0 = (u, m) => openIn(u, m) && (months().includes(m) || inBudget(m)) ? (ovA(u, m) ? likeUnit(u, m, 'bp').L : unitL(u, m, 'bp')) : null;
+// Benchmark = benchmark ratios × budgeted sales, for every month with a budget or plan.
+const ovK = (u, m) => openIn(u, m) && (months().includes(m) || inBudget(m)) ? ovTag(u, m, 'k', unitL(u, m, 'benchP')) : null;
+// Products and production cost: a month counts as entered once sales are in for every category that has budgeted sales, even if some cost
+// boxes are still blank. A blank raw material, purchase or production staff box (or products of a branch that typed one total) takes the budget
+// % of sales (staff: the budgeted rupees). est: what was filled that way; none: no budget figure either; tot: raw material typed as one total.
+function ovPart(u, m) {
+  return Engine.m(`ovpart:${u.id}:${m}`, () => {
+    const full = ovA(u, m), R = regionActual(u.regionId, m), x = R.meta[u.id], a = actualUnit(u, m), v = (a || {}).v || {}, tot = rmTot(v), B = unitL(u, m, 'bp');
+    if (full && !tot) return { L: ovTag(u, m, 'a', full), est: [], none: [] };
+    if (!full && (!x || x.src !== 'month' || !B || !Object.values(v.sales || {}).some(isNum) || u.cats.some(c => (B.salesC || {})[c] > 0 && !isNum((v.sales || {})[c])))) return null;
+    const L = { ...R.out[u.id] }, est = [], none = [], made = (X, c) => ((X.salesC || {})[c] || 0) + ((X.supC || {})[c] || 0); L.rmC = { ...L.rmC }; L.trC = { ...L.trC }; L.prodS = { ...L.prodS };
+    for (const c of new Set([...costCats(u), ...Object.keys(L.salesC || {})])) {
+      const sp = isSupplied(u, c), has = f => isNum((v[f] || {})[c]); if (!made(L, c) || (sp ? has('tr') || (has('rm') && !tot) : !tot && (has('rm') || has('tr')))) continue;
+      const cost = B ? ((B.rmC || {})[c] || 0) + ((B.trC || {})[c] || 0) : 0, base = B ? made(B, c) : 0, o = sp ? L.trC : L.rmC;
+      if (cost && base) { o[c] = cost / base * made(L, c); est.push(ovName(c)); } else { o[c] = NaN; none.push(ovName(c)); }
+    }
+    if (x.src === 'month' && !x.submitted) for (const k of Object.keys(prodCostsBase(u))) if (!isNum((v.prod || {})[k]) && ((L.secSales || {})[k] || isRest(u))) { const b = B && (B.prodS || {})[k]; if (b) { L.prodS[k] = b; est.push(`staff of ${incDeptName(u, k)}`); } else if (!(k in (B ? B.prodS || {} : {}))) none.push(`staff of ${incDeptName(u, k)}`); }
+    delete L.rmTotU; if (!(tot && full)) { L.rm = sum(Object.values(L.rmC)); L.tr = sum(Object.values(L.trC)); } L.prod = sum(Object.values(L.prodS)) + (L.chef || 0);
+    return { L: ovTag(u, m, 'pa', L), est, none, tot };
+  });
+}
+// For totals of a branch's whole production: a typed total is the real figure, so it is used before the budget % of each product.
+const ovPartTot = (u, m) => { const p = ovPart(u, m); return !p ? null : p.tot && ovA(u, m) ? ovA(u, m) : p.L; };
+const ovPartB = (u, m) => ovPart(u, m) && ovB(u, m) ? ovTag(u, m, 'p', likeUnit(u, m, 'bp').L) : ovB(u, m);
+// Entered months only, with budget and benchmark for the same months.
+function ovEntered(u, ms) { const got = ms.filter(m => ovPart(u, m)), S = f => { const x = got.map(f).filter(Boolean); return x.length ? sumL(x) : null; }; return { got, A: S(m => ovPart(u, m).L), B: S(m => ovPartB(u, m)), K: S(m => ovK(u, m)) }; }
+// Every month of the period: actuals where entered, the budget where not.
+function ovMix(u, ms) {
+  const P = ms.map(m => [m, ovPart(u, m), ovB(u, m)]), use = P.filter(([, p, b]) => p || b), S = list => { const x = list.filter(Boolean); return x.length ? sumL(x) : null; };
+  return { u, L: S(use.map(([, p, b]) => p ? p.L : b)), B: S(use.map(([m]) => ovPartB(u, m))), K: S(use.map(([m]) => ovK(u, m))), act: use.filter(x => x[1]).map(x => x[0]), bud: use.filter(x => !x[1]).map(x => x[0]),
+    est: [...new Set(use.flatMap(([, p]) => p ? p.est : []))], none: [...new Set(use.flatMap(([, p]) => p ? p.none : []))], tot: use.some(([, p]) => p && p.tot) };
+}
+// Says which figures are actual and which are the budget standing in.
+function ovMixNote(X, bl) {
+  const one = X.length === 1, name = x => esc(x.u.name), M = ms => ms.map(monthLabel).join(', '), A = X.filter(x => x.act.length), D = X.filter(x => x.bud.length && x.L && (x.L.sales || x.L.supV)), b = bl.toLowerCase();
+  const what = one ? (!A.length ? `<b>${bl} figures</b>: sales actuals are not complete yet.` : !D.length ? '<b>Actual figures.</b>' : `<b>Actual</b>: ${M(A[0].act)}. <b>${bl}</b>, as sales actuals are not complete yet: ${M(D[0].bud)}.`)
+    : !A.length ? `<b>${bl} figures</b>: no branch has complete sales actuals yet.` : `<b>Actual</b>: ${A.map(x => name(x) + (x.bud.length ? ` (${M(x.act)})` : '')).join(', ')}.${D.length ? ` <b>${bl}</b>, as sales actuals are not complete yet: ${D.map(x => name(x) + (x.act.length ? ` (${M(x.bud)})` : '')).join(', ')}.` : ''}`;
+  const E = X.filter(x => x.est.length), N = X.filter(x => x.none.length), T = X.filter(x => x.tot);
+  return `<p class="ovsrc ${!A.length ? 'b' : D.length || E.length ? 'm' : 'a'}">${what}${E.length ? ` <b>${bl} % used where the actual cost is blank${T.length ? ' or entered as one total' : ''}</b>: ${E.map(x => (one ? '' : name(x) + ': ') + x.est.map(esc).join(', ')).join('; ')}.` : ''}${N.length ? ` Blank, with no ${b} cost to use: ${N.map(x => (one ? '' : name(x) + ': ') + x.none.map(esc).join(', ')).join('; ')}.` : ''}</p>`;
+}
+// Why a comparison cannot be drawn, in plain words.
+function ovWhy(us, ms, B, bl) {
+  if (!B) return `There is no budget or plan for ${ms.map(monthLabel).join(', ')}.`;
+  const t = us.flatMap(u => ms.map(m => { const x = regionActual(u.regionId, m).meta[u.id]; return x && x.src !== 'none' && x.incomplete ? `${us.length > 1 ? esc(u.name) + ', ' : ''}${monthLabel(m)}: still blank: ${x.missing.slice(0, 4).map(esc).join(', ')}${x.missing.length > 4 ? ` and ${x.missing.length - 4} more` : ''}` : ''; })).filter(Boolean);
+  return `The ${bl.toLowerCase()} is there. What is missing is complete actuals for ${ms.map(monthLabel).join(', ')}.${t.length ? ` Started but not finished: ${t.slice(0, 6).join('; ')}. If a cost is really nil, type 0.` : ''}`;
+}
+// Shown as one line under "Sales by category" (display only: entry, set-up and budgets keep them apart).
+const OV_JOIN = [['Bakery Products (High M + Low M)', 'c8a7mv0', 'csrjegz'], ['Buying & Selling (incl. bought-in items)', 'buysell', 'ce2uz21', 'r_resale'], ['Bread (all kinds)', 'bread', 'cvx5gx1', 'ch1s5jf'],
+  ['Roti & Hoppers', 'roti', 'cfas96g', 'cpa8hjr'], ['Juices, Beverages & Desserts', 'juice', 'r_bev', 'r_dessert']];
+// A category deleted in Set-up after figures were entered under it: its old name, so that it can be recognised.
+const OV_GONE = {}, ovName = c => CFG().cats.some(x => x.id === c) ? catById(c).name : OV_GONE[c] || catById(c).name;
+const ovCatKey = c => { const j = OV_JOIN.find(x => x.includes(c, 1)); return j ? j[1] : c; };
+const ovJoinCats = o => { const t = {}; for (const [c, v] of Object.entries(o || {})) t[ovCatKey(c)] = (t[ovCatKey(c)] || 0) + v; return t; };
+const ovCatName = c => (OV_JOIN.find(x => x[1] === c) || [])[0] || ovName(c);
 // Like for like over a period: months with complete actuals; budget and benchmark for the same months.
 function ovPeriod(u, ms) {
   const got = ms.filter(m => ovA(u, m)), A = got.length ? sumL(got.map(m => ovA(u, m))) : null;
-  const B = sumL((got.length ? got : ms).map(m => ovB(u, m)).filter(Boolean)), K = got.length ? sumL(got.map(m => ovK(u, m)).filter(Boolean)) : null;
+  const B = sumL((got.length ? got : ms).map(m => ovB(u, m)).filter(Boolean)), K = sumL((got.length ? got : ms).map(m => ovK(u, m)).filter(Boolean));
   return { A, B: B.n ? B : null, K: K && K.n ? K : null, got, all: ms };
 }
 // ---------- Ratios (consolidated from money, never averaged) ----------
@@ -5822,17 +5898,47 @@ const RT = {
   wp: L => L && L.sales ? L.wastage / L.sales : null, w: L => L ? L.wastage : null,
   nc: L => L ? opOf(L) : null, ncp: L => rev(L) ? opOf(L) / rev(L) : null, pac: L => L ? L.pac : null, inc: L => L ? L.inc : null,
 };
+// Raw material of a branch's own production units together: known from one total too, unless the branch also buys goods in (their part is not known).
+function ovUnitRm(u, L) { const rows = ovUnits(u, L), un = rows.filter(r => r.unit); return rmNoCat(L) && !isRest(u) && un.length && Object.keys(L.rmC).every(c => makerKey(u, c) && un.some(r => r.key === makerKey(u, c))) ? L.rm : un.reduce((a, r) => a + r.rm, 0); } // NaN (not known) stays NaN
+const RM_NOCAT = 'Raw material was entered as one total, so there is no figure for each product or production unit.';
 // ---------- Production units at a branch: sales of what each makes (branch + outlets it supplies), its raw material and staff ----------
+// Sales (uS) and raw material (uRm) of each production unit in one month; '_buy' = bought in or made by no unit.
+// A budget keeps each unit's sales as they were when it was approved. If a product has since been given to another unit, today's list no longer
+// says which unit made it, so it is found again from the sales: the products whose sales add up to that unit's (W = the whole budget, before the
+// goods of unfinished outlets are taken out). If that cannot be settled, the unit's raw material is unknown (NaN), never zero.
+function ovOwn(u, W, L) {
+  const made = (X, c) => ((X.salesC || {})[c] || 0) + ((X.supC || {})[c] || 0), keys = Object.keys(L.prodS || {}), sec = W.secSales || {}, own = {}, uS = {}, uRm = {}, bad = new Set(), cats = Object.keys({ ...L.rmC, ...L.trC }), z = x => x == null ? 0 : x; // z keeps NaN (= not known)
+  for (const c of cats) { const k = makerKey(u, c); own[c] = (L.trC || {})[c] && !(L.rmC || {})[c] ? '_buy' : keys.includes(k) ? k : '_buy'; }
+  const exp = k => sum(cats.filter(c => own[c] === k).map(c => made(W, c))), off = k => sec[k] > 0 && Math.abs(exp(k) - sec[k]) >= 2, lost = keys.filter(off);
+  if (lost.length) {
+    const was = { ...own }, pool = cats.filter(c => made(W, c) && !(L.trC || {})[c] && (own[c] === '_buy' || lost.includes(own[c]))), done = new Set(); let more = true;
+    while (more) { more = false;
+      for (const k of lost.filter(x => !done.has(x))) {
+        const left = pool.filter(c => !done.has('c' + c)), by = {}; left.forEach(c => { const g = makerKey(u, c) || c; (by[g] = by[g] || []).push(c); });
+        const fit = sets => { if (sets.length > 13) return null; const hit = []; for (let b = 1; b < 1 << sets.length && hit.length < 2; b++) { const P = sets.filter((x, i) => b >> i & 1).flat(); if (Math.abs(sum(P.map(c => made(W, c))) - sec[k]) < 2) hit.push(P); } return hit.length === 1 ? hit[0] : null; };
+        const P = fit(Object.values(by)) || fit(left.map(c => [c])); if (!P) continue; done.add(k); more = true; P.forEach(c => { own[c] = k; done.add('c' + c); });
+      }
+    }
+    for (const c of pool) if (!done.has('c' + c) && lost.includes(own[c]) && done.has(own[c])) own[c] = '_buy';
+    for (const k of lost) if (!done.has(k) && Math.abs(exp(k) - sec[k]) > .02 * sec[k]) bad.add(k);
+  }
+  for (const c of cats) { const k = own[c]; uS[k] = (uS[k] || 0) + (k === '_buy' && !(L.rmC || {})[c] ? (L.salesC || {})[c] || 0 : made(L, c)); uRm[k] = z(uRm[k]) + z((L.rmC || {})[c]) + z((L.trC || {})[c]); }
+  for (const k of keys) { if (bad.has(k)) { uS[k] = sec[k]; uRm[k] = NaN; } uS[k] = uS[k] || 0; uRm[k] = z(uRm[k]); }
+  return { uS, uRm };
+}
+const ovTag = (u, m, kind, L) => !L || isRest(u) ? L : Engine.m(`ovtag:${kind}:${u.id}:${m}`, () => ({ ...L, ...ovOwn(u, kind === 'b' || kind === 'p' ? unitL(u, m, 'bp') : L, L) }));
+const ovNum = x => x == null || Number.isNaN(x) ? null : x;
 function ovUnits(u, L) {
   if (!L) return [];
   const rows = {}, add = (key, name, f) => { const r = rows[key] = rows[key] || { key, name, sales: 0, rm: 0, staff: 0, unit: key !== '_buy' }; f(r); };
   if (isRest(u)) add('kitchen', 'Kitchen (incl. chef)', r => { r.sales = sum(Object.values(L.salesC)); r.rm = L.rm; r.staff = sum(Object.values(L.prodS || {})) + (L.chef || 0); });
   else {
-    for (const key of Object.keys(L.prodS || {})) add(key, incDeptName(u, key), r => { r.sales = (L.secSales || {})[key] || 0; r.staff = L.prodS[key] || 0; });
-    for (const [c, v] of Object.entries(L.rmC || {})) { const k = makerKey(u, c); if (k && rows[k]) rows[k].rm += v; else add('_buy', 'Bought in / other', r => { r.rm += v; r.sales += (L.salesC[c] || 0); }); }
-    for (const [c, v] of Object.entries(L.trC || {})) add('_buy', 'Bought in / other', r => { r.rm += v; r.sales += (L.salesC[c] || 0); });
+    const T = L.uS ? L : { ...L, ...ovOwn(u, L, L) };
+    for (const key of Object.keys(L.prodS || {})) add(key, incDeptName(u, key), r => { r.sales = T.uS[key] || 0; r.rm = T.uRm[key] == null ? 0 : T.uRm[key]; r.staff = L.prodS[key] || 0; });
+    if (T.uS._buy || T.uRm._buy || Number.isNaN(T.uRm._buy)) add('_buy', 'Bought in / other', r => { r.sales = T.uS._buy || 0; r.rm = T.uRm._buy; });
   }
-  return Object.values(rows).map(r => ({ ...r, contrib: r.sales - r.rm - r.staff, rmp: r.sales ? r.rm / r.sales : null, stp: r.sales ? r.staff / r.sales : null, cmb: r.sales ? (r.rm + r.staff) / r.sales : null, margin: r.sales ? (r.sales - r.rm - r.staff) / r.sales : null }));
+  if (rmNoCat(L) && !isRest(u)) { const ks = Object.values(rows).filter(r => r.unit || Object.keys(L.rmC).some(c => !makerKey(u, c) || !rows[makerKey(u, c)])); if (ks.length > 1) ks.forEach(r => { r.rm = NaN; }); }
+  return Object.values(rows).map(r => ({ ...r, contrib: ovNum(r.sales - r.rm - r.staff), rmp: r.sales ? ovNum(r.rm / r.sales) : null, stp: r.sales ? r.staff / r.sales : null, cmb: r.sales ? ovNum((r.rm + r.staff) / r.sales) : null, margin: r.sales ? ovNum((r.sales - r.rm - r.staff) / r.sales) : null }));
 }
 const OV_PAL = ['#1f6fd1', '#e8590c', '#2b8a3e', '#9c36b5', '#d6336c', '#e0a800', '#0c8599', '#5c3317', '#74b816', '#495057', '#f783ac', '#364fc7', '#a61e4d'];
 // Colours go by position among the items in the chart itself, so a chart with few items never repeats a colour.
@@ -5840,16 +5946,32 @@ const catColor = (c, rows) => OV_PAL[Math.max(0, rows ? rows.findIndex(r => (Arr
 const unitColor = (k, list) => list ? (k === '_buy' ? '#9aa39f' : OV_PAL[Math.max(0, list.filter(x => x !== '_buy').indexOf(k)) % OV_PAL.length]) : k === '_buy' ? '#9aa39f' : k === 'kitchen' ? OV_PAL[0] : OV_PAL[(Math.max(0, CFG().sections.findIndex(s => s.id === (String(k).startsWith('sm:') ? null : k))) + (String(k).startsWith('sm:') ? 7 : 0)) % OV_PAL.length];
 
 // ---------- Charts (SVG; titles = tooltips; patterns as well as colours) ----------
-const C_ACT = 'var(--s1)', C_BUD = '#8a8f8c', C_REF = '#d08a00', C_PREV = '#8a63c9';
+const C_ACT = '#257de0', C_BUD = '#f2a600', C_REF = '#6a4ce2', C_PREV = '#00957a';
+const C_COST = { rm: '#eb6834', st: '#f2a600', var: '#257de0', oh: '#6a4ce2', sscl: '#d6336c', xo: '#5c3317', rest: '#0a7a3a' }, inkOn = c => c === '#f2a600' ? '#222' : '#fff';
 function svgLegend(items) { return `<div class="legend">${items.map(s => `<span><svg width="22" height="10" style="vertical-align:-1px;margin-right:4px"><line x1="1" x2="21" y1="5" y2="5" stroke="${s.color}" stroke-width="${s.w || 2.5}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''}/>${s.dot ? `<circle cx="11" cy="5" r="3" fill="${s.color}"/>` : ''}</svg>${esc(s.name)}</span>`).join('')}</div>`; }
 function niceScale(vals, zero) {
   const v = vals.filter(x => x != null && isFinite(x)); if (!v.length) return { min: 0, max: 1 };
   let min = Math.min(...v), max = Math.max(...v); if (zero) { min = Math.min(0, min); max = Math.max(0, max); }
   const span = (max - min) || Math.abs(max) * 0.2 || 1; return { min: zero && min >= 0 ? 0 : min - span * 0.1, max: max + span * 0.12 };
 }
+const OV_W = 560; // charts are drawn for half the screen (or page) width
+// Columns side by side: actual and budget for each month, with the benchmark as a mark across both.
+function ovCols({ ms, series, fmt = money, h = 250 }) {
+  const [A, B, K] = series, P = { l: 62, r: 10, t: 22, b: 28 }, cw = (OV_W - P.l - P.r) / Math.max(1, ms.length), ok = v => v != null && isFinite(v), few = ms.length <= 6;
+  if (!series.some(s => s && s.vals.some(ok))) return '<p class="note">No figures for these months.</p>';
+  const S = niceScale([0, ...series.flatMap(s => s ? s.vals : [])], true), y = v => P.t + (h - P.t - P.b) * (S.max - v) / (S.max - S.min || 1), bw = Math.min(40, cw * .38);
+  const ticks = [...new Set([S.min, 0, (S.max + Math.max(0, S.min)) / 2, S.max])], halo = 'paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
+  const col = (s, i, x) => { const v = s.vals[i]; if (!ok(v)) return ''; return `<rect x="${x}" y="${Math.min(y(v), y(0))}" width="${bw - 2}" height="${Math.max(1, Math.abs(y(0) - y(v)))}" rx="2" fill="${s.color}"><title>${monthLabel(ms[i])} · ${esc(s.name)}: ${fmt(v)}</title></rect>`; };
+  const lab = (s, i, x) => { const v = s.vals[i]; return !few || !ok(v) ? '' : `<text x="${x + bw / 2 - 1}" y="${(k => { let t = v >= 0 ? y(v) - 5 : y(v) + 12; if (ok(k) && y(k) > t - 12 && y(k) < t + 4) t = v >= 0 ? y(k) - 5 : y(k) + 13; return t; })(K && K.vals[i])}" font-size="10" text-anchor="middle" fill="var(--ink)" ${halo}>${fmt(v)}</text>`; };
+  const mark = (i, c) => { const v = K && K.vals[i]; return !ok(v) ? '' : `<line x1="${c - bw - 4}" x2="${c + bw + 4}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-width="5"/><line x1="${c - bw - 4}" x2="${c + bw + 4}" y1="${y(v)}" y2="${y(v)}" stroke="${K.color}" stroke-width="3"><title>${monthLabel(ms[i])} · ${esc(K.name)}: ${fmt(v)}</title></line>`; };
+  return `<div class="chart"><svg viewBox="0 0 ${OV_W} ${h}" role="img" aria-label="${esc(series.filter(Boolean).map(s => s.name).join(', '))}">
+    ${ticks.map(t => `<line x1="${P.l}" x2="${OV_W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="${t === 0 ? '#333' : 'var(--line)'}"/><text x="${P.l - 6}" y="${y(t) + 4}" font-size="11" text-anchor="end" fill="var(--muted)">${fmt(t)}</text>`).join('')}
+    ${ms.map((m, i) => { const c = P.l + cw * i + cw / 2; return col(A, i, c - bw) + col(B, i, c + 1) + mark(i, c) + lab(A, i, c - bw) + lab(B, i, c + 1) + `<text x="${c}" y="${h - 8}" font-size="11" text-anchor="middle" fill="var(--dbrown)" font-weight="600">${monthLabel(m)}</text>`; }).join('')}</svg>
+    <div class="legend">${[A, B].map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}${K && K.vals.some(ok) ? `<span><i style="background:${K.color};height:4px;vertical-align:3px"></i>${esc(K.name)}${few && K.vals.filter(ok).length ? ` (${fmt(K.vals.filter(ok).pop())} in ${monthLabel(ms[K.vals.reduce((a, v, i) => ok(v) ? i : a, 0)])})` : ''}</span>` : ''}</div></div>`;
+}
 // series: [{ name, vals, color, dash, dot }]; refs: [{ name, value, color, dash }]
 function ovLine({ ms, series, refs = [], fmt = money, h = 250, zero = true, zeroLine = false, note = '' }) {
-  const W = 900, P = { l: 70, r: 16, t: 14, b: 28 }, n = ms.length, cw = (W - P.l - P.r) / Math.max(1, n);
+  const W = OV_W, P = { l: 66, r: 14, t: 16, b: 28 }, n = ms.length, cw = (W - P.l - P.r) / Math.max(1, n);
   const S = niceScale([...series.flatMap(s => s.vals), ...refs.map(r => r.value), ...(zeroLine ? [0] : [])], zero);
   const y = v => P.t + (h - P.t - P.b) * (S.max - v) / (S.max - S.min || 1), x = i => P.l + cw * i + cw / 2;
   const ticks = [0, .25, .5, .75, 1].map(f => S.min + (S.max - S.min) * f);
@@ -5858,13 +5980,13 @@ function ovLine({ ms, series, refs = [], fmt = money, h = 250, zero = true, zero
     ${ticks.map(t => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${y(t) + 4}" font-size="11" text-anchor="end" fill="var(--muted)">${fmt(t)}</text>`).join('')}
     ${zeroLine ? `<line x1="${P.l}" x2="${W - P.r}" y1="${y(0)}" y2="${y(0)}" stroke="#333" stroke-width="1.5"/>` : ''}
     ${refs.map(r => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(r.value)}" y2="${y(r.value)}" stroke="${r.color || C_REF}" stroke-width="2" stroke-dasharray="${r.dash || '10 4'}"><title>${esc(r.name)}: ${fmt(r.value)}</title></line><text x="${W - P.r - 4}" y="${y(r.value) - 5}" font-size="11" text-anchor="end" fill="${r.color || C_REF}" font-weight="600">${esc(r.name)} ${fmt(r.value)}</text>`).join('')}
-    ${series.map(s => `<path d="${path(s)}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2.5}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''}/>${s.dot === false ? '' : s.vals.map((v, i) => v != null && isFinite(v) ? `<circle cx="${x(i)}" cy="${y(v)}" r="${s.dash ? 2.5 : 3.5}" fill="${s.color}"><title>${monthLabel(ms[i])} · ${esc(s.name)}: ${fmt(v)}${s.full ? ' (Rs ' + full(v) + ')' : ''}</title></circle>` : '').join('')}`).join('')}
+    ${series.map(s => `<path d="${path(s)}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2.5}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''}/>${s.dot === false ? '' : s.vals.map((v, i) => v != null && isFinite(v) ? `<circle cx="${x(i)}" cy="${y(v)}" r="${s.dash ? 3 : 4.5}" fill="${s.color}"><title>${monthLabel(ms[i])} · ${esc(s.name)}: ${fmt(v)}${s.full ? ' (Rs ' + full(v) + ')' : ''}</title></circle>` : '').join('')}`).join('')}
     ${ms.map((m, i) => `<text x="${x(i)}" y="${h - 8}" font-size="11" text-anchor="middle" fill="var(--dbrown)" font-weight="600">${monthLabel(m)}</text>`).join('')}</svg>`;
   return `<div class="chart">${svg}${svgLegend([...series.map(s => ({ name: s.name, color: s.color, dash: s.dash, dot: s.dot !== false })), ...refs.map(r => ({ name: r.name, color: r.color || C_REF, dash: r.dash || '10 4', w: 2 }))])}${note ? `<p class="note">${note}</p>` : ''}</div>`;
 }
 // Vertical bars (e.g. sales achievement %), coloured against a reference line.
-function ovBars(o) { const { ms, vals, ref = 1, fmt = v => pct(v, 0), tip = () => '', h = 220, good = v => v >= ref } = o;
-  const W = 900, P = { l: 56, r: 16, t: 18, b: 28 }, n = ms.length, cw = (W - P.l - P.r) / Math.max(1, n);
+function ovBars(o) { const { ms, vals, ref = 1, fmt = v => pct(v, 0), tip = () => '', h = 250, good = v => v >= ref } = o;
+  const W = OV_W, P = { l: 56, r: 14, t: 18, b: 28 }, n = ms.length, cw = (W - P.l - P.r) / Math.max(1, n);
   const S = niceScale([...vals, ref, 0], true), y = v => P.t + (h - P.t - P.b) * (S.max - v) / (S.max - S.min || 1);
   return `<div class="chart"><svg viewBox="0 0 ${W} ${h}" role="img">
     ${[S.min, ref, S.max].map(t => `<text x="${P.l - 6}" y="${y(t) + 4}" font-size="11" text-anchor="end" fill="var(--muted)">${fmt(t)}</text>`).join('')}
@@ -5882,35 +6004,41 @@ function ovDonut(parts, centre) {
 }
 // Horizontal bars split into parts (% of a base). Parts above 100% and a negative remainder are drawn as they are.
 // Bonuses, advertising and one-off costs: shown in "Where every Rs 100 goes" only when there are any.
-const XO_PART = (...Ls) => Ls.some(L => L && L.xo) ? [{ k: 'xo', name: 'Other costs (one-off, advertising)', color: '#3f6fd1' }] : [];
+const XO_PART = (...Ls) => Ls.some(L => L && L.xo) ? [{ k: 'xo', name: 'Other costs (one-off, advertising)', color: C_COST.xo }] : [];
 function ovStack(rows, parts, h0 = 34) {
   const max = Math.max(1, ...rows.map(r => sum(parts.map(p => Math.max(0, r[p.k] || 0)))));
-  const W = 620, L = 170, w = W - L - 40, H = rows.length * h0 + 10, sx = v => v / max * w;   // drawn near real size so labels stay readable in half-width cards
+  const W = 620, L = 170, w = W - L - (rows.some(r => r.neg < 0) ? 75 : 20), H = rows.length * h0 + 10, sx = v => v / max * w;   // drawn near real size so labels stay readable in half-width cards
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" style="max-width:900px">${rows.map((r, i) => { let x = L; const yy = 5 + i * h0;
-    return `<text x="${L - 8}" y="${yy + h0 / 2 + 2}" font-size="12" text-anchor="end">${esc(r.label)}</text>` + parts.map(p => { const v = Math.max(0, r[p.k] || 0), seg = `<rect x="${x}" y="${yy + 4}" width="${sx(v)}" height="${h0 - 10}" fill="${p.color}" ${p.hatch ? 'opacity=".55"' : ''}><title>${esc(r.label)} · ${esc(p.name)}: ${pct(v, 1)}</title></rect>${sx(v) > 34 ? `<text x="${x + sx(v) / 2}" y="${yy + h0 / 2 + 3}" font-size="11" text-anchor="middle" fill="#fff" font-weight="600">${pct(v, 0)}</text>` : ''}`; x += sx(v); return seg; }).join('')
+    return `<text x="${L - 8}" y="${yy + h0 / 2 + 2}" font-size="12" text-anchor="end">${esc(r.label)}</text>` + parts.map(p => { const v = Math.max(0, r[p.k] || 0), seg = `<rect x="${x}" y="${yy + 4}" width="${sx(v)}" height="${h0 - 10}" fill="${p.color}" stroke="#fff" stroke-width="1.5"${p.hatch ? ' opacity=".55"' : ''}><title>${esc(r.label)} · ${esc(p.name)}: ${pct(v, 1)}</title></rect>${sx(v) > 34 ? `<text x="${x + sx(v) / 2}" y="${yy + h0 / 2 + 3}" font-size="11.5" text-anchor="middle" fill="${inkOn(p.color)}" font-weight="700">${pct(v, 0)}</text>` : ''}`; x += sx(v); return seg; }).join('')
       + (r.neg < 0 ? `<text x="${x + 6}" y="${yy + h0 / 2 + 3}" font-size="11" fill="var(--bad)" font-weight="700">loss ${pct(-r.neg, 1)}</text>` : '') + (max > 1.0001 ? `<line x1="${L + sx(1)}" x2="${L + sx(1)}" y1="${yy + 2}" y2="${yy + h0 - 4}" stroke="#333" stroke-dasharray="3 2"/>` : '');
   }).join('')}</svg><div class="legend">${parts.map(p => `<span><i style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')}${max > 1.0001 ? '<span>dashed mark = 100% of sales</span>' : ''}</div></div>`;
 }
-// Bubble chart: x = sales, y = margin, size = positive contribution; losses shown as red crosses.
+// Bubble chart: x = sales, y = margin, size = positive contribution; losses shown as red crosses. The scale is fitted to the units whose margin is
+// between 15% and 75%; any other unit sits on the edge, in red, with its true figure, so an entry error stays visible.
 function ovBubble(pts, xRef, yRef) {
-  if (!pts.length) return '<p class="note">No production units with sales.</p>';
-  const W = 600, H = 340, P = { l: 70, r: 20, t: 16, b: 40 };
-  const X = niceScale([...pts.map(p => p.x), xRef], true), Y = niceScale([...pts.map(p => p.y), yRef, 0], false), maxC = Math.max(1, ...pts.map(p => Math.max(0, p.size)));
-  const sx = v => P.l + (W - P.l - P.r) * (v - X.min) / (X.max - X.min || 1), sy = v => P.t + (H - P.t - P.b) * (Y.max - v) / (Y.max - Y.min || 1);
-  const q = (t, xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="10.5" fill="var(--muted)" text-anchor="${a}">${t}</text>`;
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img">
-    <line x1="${sx(xRef)}" x2="${sx(xRef)}" y1="${P.t}" y2="${H - P.b}" stroke="${C_REF}" stroke-dasharray="6 4"/><line x1="${P.l}" x2="${W - P.r}" y1="${sy(yRef)}" y2="${sy(yRef)}" stroke="${C_REF}" stroke-dasharray="6 4"/>
-    ${Y.min < 0 ? `<line x1="${P.l}" x2="${W - P.r}" y1="${sy(0)}" y2="${sy(0)}" stroke="#333"/>` : ''}
-    ${q('Low sales · high margin', P.l + 6, P.t + 12, 'start')}${q('High sales · high margin', W - P.r - 6, P.t + 12, 'end')}${q('Low sales · low margin', P.l + 6, H - P.b - 6, 'start')}${q('High sales · low margin', W - P.r - 6, H - P.b - 6, 'end')}
-    ${pts.map(p => p.size > 0 ? `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="${6 + 26 * Math.sqrt(p.size / maxC)}" fill="${p.color}" fill-opacity=".55" stroke="${p.color}"><title>${esc(p.label)}: sales Rs ${full(p.x)}, margin ${pct(p.y, 1)}, contribution Rs ${full(p.size)}</title></circle>` : `<g><title>${esc(p.label)}: sales Rs ${full(p.x)}, margin ${pct(p.y, 1)}, LOSS Rs ${full(-p.size)}</title><path d="M${sx(p.x) - 7},${sy(p.y) - 7}L${sx(p.x) + 7},${sy(p.y) + 7}M${sx(p.x) - 7},${sy(p.y) + 7}L${sx(p.x) + 7},${sy(p.y) - 7}" stroke="var(--bad)" stroke-width="3"/></g>`).join('')}
-    ${pts.map(p => `<text x="${sx(p.x)}" y="${sy(p.y) + 4}" font-size="11" text-anchor="middle" font-weight="600">${esc(p.label.length > 16 ? p.label.slice(0, 15) + '…' : p.label)}</text>`).join('')}
-    ${[X.min, (X.min + X.max) / 2, X.max].map(t => `<text x="${sx(t)}" y="${H - 22}" font-size="11" text-anchor="middle" fill="var(--muted)">${money(t)}</text>`).join('')}<text x="${(W + P.l) / 2}" y="${H - 6}" font-size="11" text-anchor="middle">Sales of what the unit makes →</text>
-    ${[Y.min, (Y.min + Y.max) / 2, Y.max].map(t => `<text x="${P.l - 6}" y="${sy(t) + 4}" font-size="11" text-anchor="end" fill="var(--muted)">${pct(t, 0)}</text>`).join('')}</svg>
-    <p class="note">Bubble size = production contribution (Rs). Red cross = a unit making a loss after raw materials and staff. Dashed lines: average sales per unit (${money(xRef)}) and the branch's overall production contribution margin (${pct(yRef, 1)}).</p></div>`;
+  const left = pts.filter(p => p.y == null), all = pts; pts = pts.filter(p => p.y != null);
+  const gone = left.length ? `<p class="note">Left out, as there is no raw material figure, actual or budgeted: ${left.map(p => esc(p.label.trim())).join(', ')}.</p>` : '';
+  if (!pts.length) return all.length ? gone : '<p class="note">No production units with sales.</p>';
+  const W = 600, H = 370, P = { l: 52, r: 26, t: 22, b: 42 }, inn = pts.filter(p => p.y >= .15 && p.y <= .75), ys = (inn.length ? inn : pts).map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), pad = Math.max(.03, (hi - lo) * .15), Y = { min: lo - pad, max: hi + pad };
+  const xs = pts.map(p => p.x), lg = Math.log, X = { min: Math.min(...xs) * .8, max: Math.max(...xs) * 1.25 }, maxC = Math.max(1, ...pts.map(p => Math.max(0, p.size))), rad = p => 5 + 15 * Math.sqrt(Math.max(0, p.size) / maxC);
+  const sx = v => P.l + (W - P.l - P.r) * (lg(v) - lg(X.min)) / (lg(X.max) - lg(X.min)), sy = v => P.t + (H - P.t - P.b) * (Y.max - Math.max(Y.min, Math.min(Y.max, v))) / (Y.max - Y.min), off = p => p.y < Y.min ? '▼' : p.y > Y.max ? '▲' : '';
+  const used = [], labels = pts.slice().sort((a, b) => sy(a.y) - sy(b.y)).map(p => {
+    const name = p.label.trim(), t = `${name.length > 26 ? name.slice(0, 25) + '…' : name} ${pct(p.y, 1)}${off(p) ? ' ' + off(p) : ''}`, w = t.length * 6.1, q = rad(p) + 4, right = sx(p.x) + q + w < W, x = right ? sx(p.x) + q : sx(p.x) - q - w; let y = sy(p.y) + 4;
+    while (used.some(o => Math.abs(o.y - y) < 13 && x < o.x + o.w && o.x < x + w)) y += 13; used.push({ x, y, w });
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="11" font-weight="600" fill="${off(p) || p.size <= 0 ? 'var(--bad)' : 'var(--ink)'}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t)}</text>`; }).join('');
+  const ref = yRef >= Y.min && yRef <= Y.max, out = pts.filter(off);
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Production units by sales and margin">
+    ${[0, .25, .5, .75, 1].map(f => Y.min + (Y.max - Y.min) * f).map(t => `<line x1="${P.l}" x2="${W - P.r}" y1="${sy(t)}" y2="${sy(t)}" stroke="var(--line)"/><text x="${P.l - 6}" y="${sy(t) + 4}" font-size="11" text-anchor="end" fill="var(--muted)">${pct(t, 0)}</text>`).join('')}
+    <line x1="${sx(xRef)}" x2="${sx(xRef)}" y1="${P.t}" y2="${H - P.b}" stroke="${C_REF}" stroke-dasharray="6 4"/>${ref ? `<line x1="${P.l}" x2="${W - P.r}" y1="${sy(yRef)}" y2="${sy(yRef)}" stroke="${C_REF}" stroke-dasharray="6 4"/>` : ''}
+    <text x="${P.l}" y="12" font-size="11" fill="var(--muted)">↑ Better margin</text>
+    ${pts.map(p => p.size > 0 ? `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="${rad(p)}" fill="${p.color}" fill-opacity=".6" stroke="${off(p) ? 'var(--bad)' : p.color}" stroke-width="${off(p) ? 2.5 : 1.5}"><title>${esc(p.label)}: sales Rs ${full(p.x)}, margin ${pct(p.y, 1)}, contribution Rs ${full(p.size)}</title></circle>` : `<g><title>${esc(p.label)}: sales Rs ${full(p.x)}, margin ${pct(p.y, 1)}, LOSS Rs ${full(-p.size)}</title><path d="M${sx(p.x) - 6},${sy(p.y) - 6}L${sx(p.x) + 6},${sy(p.y) + 6}M${sx(p.x) - 6},${sy(p.y) + 6}L${sx(p.x) + 6},${sy(p.y) - 6}" stroke="var(--bad)" stroke-width="3"/></g>`).join('')}${labels}
+    ${[X.min, Math.sqrt(X.min * X.max), X.max].map((t, i) => `<text x="${sx(t)}" y="${H - 24}" font-size="11" text-anchor="${['start', 'middle', 'end'][i]}" fill="var(--muted)">${money(t)}</text>`).join('')}<text x="${(W + P.l) / 2}" y="${H - 6}" font-size="11" text-anchor="middle">Sales of what the unit makes →</text></svg>
+    ${out.length ? `<p class="note neg"><b>Check ${out.map(p => esc(p.label.trim())).join(', ')}</b>: the margin is far from the others, so it is drawn on the edge (▲ above, ▼ below the scale) with its true figure.</p>` : ''}${gone}
+    <p class="note">Margin = what is left of each unit's sales after its raw material and staff. The scale is fitted to these units so that small gaps show. Bubble size = production contribution (Rs). Red cross = a loss. Dashed lines: average sales per unit (${money(xRef)}) and the overall margin (${pct(yRef, 1)}).</p></div>`;
 }
 // Waterfall: start, steps (+ favourable / − unfavourable), end.
 function ovWaterfall(start, steps, end) {
-  const W = 900, H = 330, P = { l: 70, r: 80, t: 16, b: 100 }, n = steps.length + 2, cw = (W - P.l - P.r) / n;
+  const W = 900, H = 345, P = { l: 70, r: 80, t: 16, b: 115 }, n = steps.length + 2, cw = (W - P.l - P.r) / n;
   let run = start.value; const bars = [{ ...start, a: 0, b: start.value, tot: true }];
   steps.forEach(s => { bars.push({ ...s, a: run, b: run + s.value }); run += s.value; }); bars.push({ ...end, a: 0, b: end.value, tot: true });
   const S = niceScale(bars.flatMap(b => [b.a, b.b]), true), y = v => P.t + (H - P.t - P.b) * (S.max - v) / (S.max - S.min || 1);
@@ -5922,17 +6050,17 @@ function ovWaterfall(start, steps, end) {
     <div class="legend"><span><i style="background:var(--good)"></i>Better than budget</span><span><i style="background:var(--bad)"></i>Worse than budget</span></div></div>`;
 }
 // Diverging horizontal bars (Rs): + = cost above budget (red), − = below (green).
-function ovDiverge(rows, fmt = money) {
+function ovDiverge(rows, fmt = money, than = 'budget') {
   if (!rows.length) return '<p class="note">Nothing to compare yet.</p>';
-  const W = 900, L = 200, H = rows.length * 28 + 10, max = Math.max(1, ...rows.map(r => Math.abs(r.value))), mid = L + (W - L - 20) / 2, sx = v => v / max * (W - L - 200) / 2;
+  const W = 600, L = 195, H = rows.length * 28 + 10, max = Math.max(1, ...rows.map(r => Math.abs(r.value))), mid = L + (W - L - 20) / 2, sx = v => v / max * (W - L - 150) / 2;
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img"><line x1="${mid}" x2="${mid}" y1="0" y2="${H}" stroke="#333"/>${rows.map((r, i) => { const yy = 5 + i * 28, w = sx(r.value);
     return `<text x="${L - 8}" y="${yy + 16}" font-size="12" text-anchor="end">${esc(r.label)}</text><rect x="${w >= 0 ? mid : mid + w}" y="${yy + 4}" width="${Math.abs(w)}" height="18" fill="${r.value > 0 ? 'var(--bad)' : 'var(--good)'}"><title>${esc(r.label)}: ${r.tip || fmt(r.value)}</title></rect><text x="${w >= 0 ? mid + w + 4 : mid + w - 4}" y="${yy + 17}" font-size="11" text-anchor="${w >= 0 ? 'start' : 'end'}" font-weight="600">${r.value > 0 ? '+' : ''}${fmt(r.value)}</text>`; }).join('')}</svg>
-    <div class="legend"><span><i style="background:var(--good)"></i>Cost below budget (saving)</span><span><i style="background:var(--bad)"></i>Cost above budget</span></div></div>`;
+    <div class="legend"><span><i style="background:var(--good)"></i>Cost below ${than} (saving)</span><span><i style="background:var(--bad)"></i>Cost above ${than}</span></div></div>`;
 }
 
 // ---------- Sales history (typed once; used for last year's line and the VAT threshold test) ----------
 const histOf = uid => (Store.get('hist:' + uid) || {});
-function prevYearSales(u, m) { const A = ovA(u, m); if (A) return A.sales; const h = histOf(u.id)[m]; return isNum(h) ? +h : null; }
+function prevYearSales(u, m) { const A = ovA(u, m); if (A) return A.sales; const h = histOf(u.id)[m]; return isNum(h) && +h ? +h : null; } // 0 = not entered
 SETUP.splice(SETUP.findIndex(s => s[0] === 'base') + 1, 0, ['hist', 'Sales history']);
 SETUP_VIEWS.hist = () => {
   const ed = isBaseEd(), d = ed ? '' : 'disabled', fy = ui.histFy || fyStart(ymAdd(CFG().plan.start, -12)), ms = monthRange(fy, 12), units = CFG().units.filter(u => !u.planned);
@@ -5949,10 +6077,76 @@ function ovSeg(k, opts) { const s = ovState(); return `<div class="seg" role="gr
 function ovKpi(label, a, b, k, kind, sub = '') {
   // kind: 'rs' (money, higher better), 'cost' (ratio, lower better), 'pct' (ratio, higher better)
   const isR = kind === 'cost' || kind === 'pct', f = v => v == null ? '—' : isR ? pct(v, 1) : money(v), d = a != null && b != null ? a - b : null;
-  const good = d == null || kind === 'n' ? null : kind === 'cost' ? d <= 0.00001 : d >= -0.5;
+  const good = d == null || kind === 'n' ? null : kind === 'cost' ? d <= 0.00001 : isR ? d >= -0.00001 : d >= -0.5;
   const al = CFG().alerts, sev = d == null || kind === 'n' ? '' : good ? 'good' : isR ? (Math.abs(d) * 100 >= num(al.red) / 5 ? 'bad' : 'warn') : (b && Math.abs(d / b) * 100 < num(al.amber) ? 'warn' : 'bad');
   const dTxt = d == null ? '' : isR ? `${spts(d)}` : `${d >= 0 ? '+' : '−'}${money(Math.abs(d))}`;
   return `<div class="ovk ${sev}"><div class="lab">${label}</div><div class="v">${f(a)}</div><div class="sub">${b != null ? `${ovState().ref === 'k' ? 'Benchmark' : bpLabel(ovState().mode === 'ytd' ? fyMonths(ui.ym).filter(m => m <= ui.ym) : [ui.ym])} ${f(b)} · <b>${dTxt}</b>` : 'no comparison'}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+}
+// Missing entries: for each finished month (from November 2026, the last three), what each branch has still to enter.
+const ovDue = () => monthRange(OV_FROM, Math.max(0, monthDiff(OV_FROM, thisYm()))).slice(-3);
+function ovGap(u, m) { // null = not open; st: ok | none | part | week
+  if (!openIn(u, m)) return null;
+  const x = regionActual(u.regionId, m).meta[u.id]; if (!x || x.src === 'none') return unitL(u, m, 'bp') ? { st: 'none', miss: [] } : null; // no budget and nothing entered: not expected
+  const v = (actualUnit(u, m) || {}).v || {}, B = unitL(u, m, 'bp'), noS = x.submitted ? [] : u.cats.filter(c => B && B.salesC[c] > 0 && !isNum((v.sales || {})[c])).map(c => 'Sales · ' + catById(c).name);
+  const miss = [...noS, ...(x.missing || []).map(t => t.replace(/^RM · /, 'Raw material · '))];
+  return { st: x.src === 'weekly' ? 'week' : miss.length ? 'part' : 'ok', miss, sub: !!x.submitted, blank: x.blank || [] };
+}
+function ovMissing(id, units) {
+  const ms = ovDue(); if (!ms.length || !units.some(u => ms.some(m => openIn(u, m)))) return '';
+  const G = units.map(u => [u, ms.map(m => ovGap(u, m))]), one = units.length === 1, open = i => G.filter(([, g]) => g[i]).length, ok = i => G.filter(([, g]) => g[i] && g[i].st === 'ok').length, rows = G.filter(([, g]) => g.some(x => x && x.st !== 'ok'));
+  const cell = x => !x ? '<td class="hm-n">not open / no budget</td>' : x.st === 'ok' ? `<td class="hm-g">✓ Complete${x.sub ? '' : ', not submitted'}</td>` : x.st === 'none' ? '<td class="hm-r">Nothing entered</td>' : `<td class="hm-a">${x.st === 'week' ? 'Weekly figures only. ' : ''}${x.miss.length ? `Blank: ${x.miss.map(esc).join(', ')}` : 'The month itself is still to be entered'}</td>`;
+  const regs = [...new Set(units.filter(u => !isRest(u)).map(u => u.regionId))], noReg = ms.flatMap(m => regs.filter(id => !actualRegion(id, m) && G.some(([u, g]) => u.regionId === id && g[ms.indexOf(m)] && g[ms.indexOf(m)].st !== 'none')).map(id => `${regionById(id).name} (${monthLabel(m)})`));
+  return `<section id="${id}"><h2 class="ovsec o7">Missing entries</h2><div class="card"><p>${ms.map((m, i) => one ? '' : `<b>${monthLabel(m)}</b>: ${ok(i)} of ${open(i)} branches complete`).filter(Boolean).join(' · ')}</p>${!rows.length ? '<p>Everything is entered for the finished months. 👍</p>' : `<div class="tw"><table class="ovmiss"><thead><tr><th>Branch</th>${ms.map(m => `<th>${monthLabel(m)}</th>`).join('')}</tr></thead><tbody>${rows.map(([u, g]) => `<tr><td>${one ? esc(u.name) : `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${u.id}">${esc(u.name)}</button>`}</td>${g.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`}
+    <p class="note">Finished months only${one ? '' : '; branches with nothing missing are not listed'}. A branch with a blank is left out of the actual totals until it is filled. If a cost is really nil, type 0.${noReg.length ? ` Regional costs not entered, so the budget is used: ${noReg.map(esc).join(', ')}.` : ''}</p></div></section>`;
+}
+// Break-even: the sales at which profit before tax is nil. Costs that move with sales: raw material, purchases, wastage, gas & packing, SSCL.
+// All the others (staff, overheads, branch expenses, regional and head office shares, finance cost) are taken as fixed rupees, as in the Monthly planner.
+function ovBe(L, n = 1) {
+  const R = rev(L); if (!L || R <= 0) return null;
+  const c = R - L.rm - L.tr - L.wastage - L.gaspack - (L.sscl || 0), fixed = c - L.pbt, be = c > 0 ? Math.max(0, R * fixed / c) : null;
+  return { sales: R / n, fixed: fixed / n, cm: c / R, be: be == null ? null : be / n, gap: be == null ? null : (R - be) / n, pct: be == null ? null : (R - be) / R };
+}
+// One branch's break-even for the period, a month on average: complete actuals, else the budget; a branch not open yet: its opening month's plan.
+function ovBeUnit(u, ms) {
+  const P = ovPeriod(u, ms); if (P.A) return { src: 'Actual', ...ovBe(P.A, P.got.length) };
+  const n = ms.filter(m => ovB(u, m)).length; if (P.B && n) return { src: bpLabel(ms), ...ovBe(P.B, n) };
+  const L = u.opens && u.opens > ms[ms.length - 1] ? ovB(u, u.opens) : null; return L ? { src: `${bpLabel([u.opens])} ${monthLabel(u.opens)}`, later: true, ...ovBe(L) } : null;
+}
+const BE_NOTE = 'Break-even = the sales at which profit before tax is nil. Costs that move with sales: raw material, purchases, wastage, gas & packing. All other costs (staff, overheads, branch expenses, regional and head office shares, finance cost) are taken as fixed rupees a month. Sales include goods sold to outlets.';
+function ovSafe(rows) { // bars: how far sales are above (+) or below (−) break-even, % of sales
+  const W = 600, L = 195, H = rows.length * 28 + 10, cap = .6, max = Math.max(.05, ...rows.map(r => Math.min(cap, Math.abs(r.pct)))), mid = L + (W - L - 20) / 2, sx = v => Math.max(-cap, Math.min(cap, v)) / max * (W - L - 150) / 2;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales above or below break-even">${rows.map((r, i) => { const y = 5 + i * 28, w = sx(r.pct), act = r.src === 'Actual';
+    return `<text x="${L - 8}" y="${y + 16}" font-size="12" text-anchor="end">${esc(r.name)}</text><rect x="${w >= 0 ? mid : mid + w}" y="${y + 4}" width="${Math.max(1, Math.abs(w))}" height="18" rx="2" fill="${r.pct >= 0 ? 'var(--good)' : 'var(--bad)'}"${act ? '' : ` fill-opacity=".35" stroke="${r.pct >= 0 ? 'var(--good)' : 'var(--bad)'}" stroke-dasharray="3 2"`}><title>${esc(r.name)} (${esc(r.src)}): sales Rs ${full(r.sales)}, break-even Rs ${full(r.be)}</title></rect><text x="${w >= 0 ? mid + w + 4 : mid + w - 4}" y="${y + 17}" font-size="11" font-weight="600" text-anchor="${w >= 0 ? 'start' : 'end'}">${r.pct >= 0 ? '+' : '−'}${pct(Math.abs(r.pct), 0)}</text>`; }).join('')}<line x1="${mid}" x2="${mid}" y1="0" y2="${H}" stroke="#333"/></svg>
+    <div class="legend"><span><i style="background:var(--good)"></i>Above break-even</span><span><i style="background:var(--bad)"></i>Below break-even</span><span>solid = actual, pale = budget</span></div></div>`;
+}
+function ovBeScope(units, ms, periodTxt) {
+  const R = units.map(u => ({ u, name: u.name, ...(ovBeUnit(u, ms) || {}) })).filter(r => r.sales), K = R.filter(r => r.be != null).sort((a, b) => a.pct - b.pct), bad = R.filter(r => r.be == null); if (!R.length) return '';
+  return `<section id="ovrb"><h2 class="ovsec o5">Break-even sales · ${periodTxt}</h2><div class="grid2"><div class="card"><h3>Sales above or below break-even</h3>${ovSafe(K)}<p class="note">How far sales could fall before the branch makes a loss (+), or how short they are (−), as % of sales. Weakest first.</p></div>
+    <div class="card"><h3>Sales needed, a month</h3><div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Figures</th><th>Sales</th><th>Break-even</th><th>Above / below</th></tr></thead><tbody>${[...K, ...bad].map(r => `<tr><td><button class="linkbtn" data-act="scope" data-kind="unit" data-id="${r.u.id}">${esc(r.name)}</button></td><td>${esc(r.src)}</td><td>${money(r.sales)}</td><td>${r.be == null ? 'none' : money(r.be)}</td><td class="${r.be == null || r.gap < 0 ? 'incb' : 'incg'}">${r.be == null ? 'each sale loses money' : (r.gap >= 0 ? '+' : '') + money(r.gap)}</td></tr>`).join('')}</tbody></table></div><p class="note">${BE_NOTE}</p></div></div></section>`;
+}
+function ovBeBranch(u, fy, bl) {
+  const X = fy.map(m => { const A = ovA(u, m), B = ovB(u, m), L = A || B; return { m, A, B, src: A ? 'Actual' : bl, x: L ? ovBe(L) : null }; }).filter(r => r.x); if (!X.length) return '';
+  const at = m => X.find(r => r.m === m), dim = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+  return `<section id="ovsb"><h2 class="ovsec o5">Break-even sales</h2><div class="grid2"><div class="card"><h3>Sales against break-even</h3>${ovCols({ ms: fy, series: [{ name: 'Actual sales', vals: fy.map(m => { const r = at(m); return r && r.A ? rev(r.A) : null; }), color: C_ACT }, { name: bl + ' sales', vals: fy.map(m => { const r = at(m); return r && r.B ? rev(r.B) : null; }), color: C_BUD }, { name: 'Break-even', vals: fy.map(m => (at(m) || { x: {} }).x.be ?? null), color: '#c0362f' }] })}</div>
+    <div class="card"><h3>Sales needed</h3><div class="tw"><table class="zebra"><thead><tr><th>Month</th><th>Figures</th><th>Sales</th><th>Break-even</th><th>Above / below</th><th>Needed a day</th></tr></thead><tbody>${X.map(({ m, src, x }) => `<tr><td>${monthLabel(m)}</td><td>${esc(src)}</td><td>${money(x.sales)}</td><td>${x.be == null ? 'none' : money(x.be)}</td><td class="${x.be == null || x.gap < 0 ? 'incb' : 'incg'}">${x.be == null ? 'each sale loses money' : `${x.gap >= 0 ? '+' : ''}${money(x.gap)}`}</td><td>${x.be == null ? '—' : money(x.be / dim(m))}</td></tr>`).join('')}</tbody></table></div><p class="note">${BE_NOTE}</p></div></div></section>`;
+}
+// Year-end forecast: actuals where complete, the budget for the other months. Goods for outlets that have not finished a month stay at budget.
+function ovFc(units, fy) {
+  const g = [L => L.sales, opOf], rows = units.map(u => {
+    const o = { u, got: 0, n: 0, b: [0, 0], f: [0, 0], d: [0, 0], by: fy.map(() => null) };
+    fy.forEach((m, i) => { const B = openIn(u, m) ? unitL(u, m, 'bp') : null, A = ovA(u, m); if (!B && !A) return; o.n++; const k = A ? (B ? likeUnit(u, m, 'bp').L : null) : null, row = g.map(h => [B ? h(B) : 0, A ? h(A) - (k ? h(k) : 0) : 0]);
+      if (A) o.got++; row.forEach(([b, d], j) => { o.b[j] += b; o.d[j] += d; o.f[j] += b + d; }); o.by[i] = { b: row[1][0], d: row[1][1], act: !!A }; });
+    o.t = o.f.map((v, j) => o.got ? v + o.d[j] / o.got * (o.n - o.got) : v); return o; }).filter(o => o.n);
+  const S = k => [0, 1].map(j => sum(rows.map(o => o[k][j])));
+  return { rows, b: S('b'), f: S('f'), t: S('t'), got: sum(rows.map(o => o.got)), n: sum(rows.map(o => o.n)) };
+}
+function ovForecast(id, units, fy, bl) {
+  const F = ovFc(units, fy); if (!F.n) return ''; const last = fy[fy.length - 1], one = units.length === 1, d = v => `<td class="${v < -0.5 ? 'incb' : v > 0.5 ? 'incg' : ''}">${v > 0.5 ? '+' : ''}${money(v)}</td>`;
+  const cum = f => { let t = 0; return fy.map((m, i) => { t += sum(F.rows.map(o => o.by[i] ? f(o.by[i], o) : 0)); return t; }); }, cl = bl.toLowerCase();
+  return `<section id="${id}"><h2 class="ovsec o1">Forecast to the year end · ${monthLabel(fy[0])} to ${monthLabel(last)}</h2>${F.got ? '' : `<p class="ovsrc b">No complete actuals yet, so the forecast is the ${cl}.</p>`}<div class="grid2"><div class="card"><h3>Operating profit, adding up month by month</h3>${ovLine({ ms: fy, series: [{ name: bl, vals: cum(x => x.b), color: C_BUD, dash: '7 5' }, { name: 'Forecast', vals: cum(x => x.b + x.d), color: C_ACT }, { name: 'If the gap so far continues', vals: cum((x, o) => x.b + (x.act ? x.d : o.got ? o.d[1] / o.got : 0)), color: C_REF, dash: '2 4' }], zero: true })}</div>
+    <div class="card"><h3>Where the year will end</h3><div class="tw"><table class="zebra"><thead><tr><th></th><th>${bl}</th><th>Forecast</th><th>Difference</th><th>If the gap so far continues</th></tr></thead><tbody>${['Sales', 'Operating profit'].map((l, j) => `<tr><td>${l}</td><td>${money(F.b[j])}</td><td>${money(F.f[j])}</td>${d(F.f[j] - F.b[j])}<td>${money(F.t[j])}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note"><b>Forecast</b> = actuals for months that are complete, and the ${cl} for all the others, so it assumes every other month goes exactly to ${cl}. Now ${F.got} of ${F.n} ${one ? 'months are' : 'branch months are'} actual.${F.got * 2 < F.n ? ' With so few actuals it is still mostly the ' + cl + '.' : ''} <b>If the gap so far continues</b> repeats each branch's average monthly gap in the months still to come: a what-if, not a prediction. Operating profit is before finance cost and tax.</p></div></div>
+    ${one ? '' : `<div class="card"><h3>Operating profit by branch</h3><div class="tw"><table class="zebra"><thead><tr><th>Branch</th><th>Months with actuals</th><th>${bl}</th><th>Forecast</th><th>Difference</th><th>If the gap so far continues</th></tr></thead><tbody>${F.rows.slice().sort((a, b) => (a.f[1] - a.b[1]) - (b.f[1] - b.b[1])).map(o => `<tr><td><button class="linkbtn" data-act="scope" data-kind="unit" data-id="${o.u.id}">${esc(o.u.name)}</button></td><td>${o.got} of ${o.n}</td><td>${money(o.b[1])}</td><td>${money(o.f[1])}</td>${o.got ? d(o.f[1] - o.b[1]) : '<td>—</td>'}<td>${o.got ? money(o.t[1]) : '—'}</td></tr>`).join('')}</tbody></table></div></div>`}</section>`;
 }
 function ovBranch() {
   const u = unitById(ui.scope.id), s = ovState(), ms = ovMonths(), fy = fyMonths(ui.ym), P = ovPeriod(u, ms), A = P.A, B = P.B, K = P.K, R = s.ref === 'k' ? K : B;
@@ -5961,12 +6155,12 @@ function ovBranch() {
   const head = `<div class="card ovhead"><header><h2>Branch Overview · ${esc(u.name)}</h2><span class="ovdate">Financial year ${fyLabel(ui.ym)} · ${periodTxt}</span></header>
     <div class="btns"><button class="btn primary" data-act="ov-present" title="Full screen, one chart or table per slide; manager pay never shown">▶ Present</button>${ovSeg('mode', [['m', 'Month'], ['ytd', 'Year to date']])}${ovSeg('ref', [['b', 'Against ' + bl.toLowerCase()], ['k', 'Against benchmark']])}
       <span class="note">${got}${P.got.length < ms.length ? ' · the budget is compared for the same months only' : ''}. Month: the selector at the top.</span></div>
-    <nav class="ovnav">${['Executive', 'Sales', 'Products', 'Cost efficiency', 'Wastage & overheads', 'Profitability', 'Exceptions', 'Benchmarks & tasks'].map((t, i) => `<a href="#ovs${i}">${t}</a>`).join('')}</nav></div>`;
+    <nav class="ovnav">${[['m', 'Missing entries'], [0, 'Executive'], [1, 'Sales'], [2, 'Products'], [3, 'Cost efficiency'], [4, 'Wastage & overheads'], [5, 'Profitability'], ['b', 'Break-even'], ['f', 'Forecast'], [6, 'Exceptions'], [7, 'Benchmarks & tasks']].map(([i, t]) => `<a href="#ovs${i}">${t}</a>`).join('')}</nav></div>`;
   if (!A && !B) return head + '<div class="card"><p>No budget or actual figures for this branch in this period.</p></div>';
   // 1. KPIs
   const kp = (lab, k, kind, sub, ref = R) => ovKpi(lab, A ? RT[k](A) : null, ref ? RT[k](ref) : null, k, kind, sub);
   const ach = A && B && B.sales ? A.sales / B.sales : null;
-  const kpis = `<section id="ovs0"><h2 class="ovsec">Executive overview</h2>${A ? '' : `<div class="callout warn">No complete actuals for ${periodTxt} yet: the cards show the ${bl.toLowerCase()} only.</div>`}<div class="ovkpis">
+  const kpis = `<section id="ovs0"><h2 class="ovsec o0">Executive overview</h2>${A ? '' : `<div class="callout warn">The cards show the ${bl.toLowerCase()} only. ${ovWhy([u], ms, B, bl)}</div>`}<div class="ovkpis">
     ${kp('Sales', 'sales', 'rs', ach != null ? `${pct(ach, 0)} of ${bl.toLowerCase()}` : '', B)}${kp('Gross contribution', 'gc', 'rs')}${kp('Gross contribution %', 'gcp', 'pct')}
     ${kp('Raw material & purchases', 'rmp', 'cost')}${kp('Production staff', 'stp', 'cost', 'of the sales of what it makes')}${kp('Branch and regional overheads', 'ohp', 'cost')}
     ${isRest(u) ? '' : kp('Wastage', 'wp', 'cost')}${kp('Operating profit (before finance cost and tax)', 'nc', 'rs')}${kp('Cash profit (profit after capex)', 'pac', 'rs')}${kp('Staff incentives paid', 'inc', 'n', 'for the previous month', B)}</div></section>`;
@@ -5975,54 +6169,55 @@ function ovBranch() {
   const pick = L => !L ? null : s.traj === 'total' ? L.sales : s.traj.startsWith('u:') ? ((L.secSales || {})[s.traj.slice(2)] || (s.traj.slice(2) === 'kitchen' ? L.sales : 0)) : (L.salesC[s.traj.slice(2)] || 0);
   const act = fy.map(m => pick(ovA(u, m))), bud = fy.map(m => pick(ovB(u, m))), b0 = currentBudget(), lastM = b0 ? b0.months[b0.months.length - 1] : months()[months().length - 1], tgt = pick(unitL(u, lastM, 'bp'));
   const prev = s.traj === 'total' && s.prev ? fy.map(m => prevYearSales(u, ymAdd(m, -12))) : null;
-  const trajSel = `<select id="ov-traj" data-ch="ov-traj"><option value="total">Total branch sales</option>${keys.length ? `<optgroup label="Production units (sales of what they make)">${keys.map(([k, n]) => `<option value="u:${k}"${s.traj === 'u:' + k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>` : ''}<optgroup label="Sales categories">${cats.map(c => `<option value="c:${c}"${s.traj === 'c:' + c ? ' selected' : ''}>${esc(catById(c).name)}</option>`).join('')}</optgroup></select>`;
-  const traj = `<section id="ovs1"><h2 class="ovsec">Sales</h2><div class="card"><header><h3>Sales trajectory · ${fyLabel(ui.ym)}</h3><div class="btns">${trajSel}${s.traj === 'total' ? `<label class="tick"><input type="checkbox" data-ch="ov-prev" ${s.prev ? 'checked' : ''}> last year</label>` : ''}</div></header>
+  const trajSel = `<select id="ov-traj" data-ch="ov-traj"><option value="total">Total branch sales</option>${keys.length ? `<optgroup label="Production units (sales of what they make)">${keys.map(([k, n]) => `<option value="u:${k}"${s.traj === 'u:' + k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>` : ''}<optgroup label="Sales categories">${cats.map(c => `<option value="c:${c}"${s.traj === 'c:' + c ? ' selected' : ''}>${esc(ovName(c))}</option>`).join('')}</optgroup></select>`;
+  const traj = `<section id="ovs1"><h2 class="ovsec o1">Sales</h2><div class="grid2"><div class="card"><header><h3>Sales trajectory · ${fyLabel(ui.ym)}</h3><div class="btns">${trajSel}${s.traj === 'total' ? `<label class="tick"><input type="checkbox" data-ch="ov-prev" ${s.prev ? 'checked' : ''}> last year</label>` : ''}</div></header>
     ${ovLine({ ms: fy, series: [{ name: 'Actual', vals: act, color: C_ACT, full: true }, { name: bl, vals: bud, color: C_BUD, dash: '7 5' }, ...(prev && prev.some(v => v != null) ? [{ name: 'Last year', vals: prev, color: C_PREV, dash: '2 4', w: 2 }] : [])], refs: tgt ? [{ name: `Final monthly target (${monthLabel(lastM)} budget)`, value: tgt }] : [] })}
     ${s.traj === 'total' && s.prev && !(prev || []).some(v => v != null) ? '<p class="note">No sales history for last year: type it under Set-up › Sales history.</p>' : ''}</div>
-    <div class="card"><h3>Sales against ${bl.toLowerCase()}, month by month</h3>${ovBars({ ms: fy, vals: fy.map((m, i) => act[i] != null && bud[i] ? act[i] / bud[i] : null), tip: i => act[i] != null && bud[i] != null ? ` · Rs ${full(act[i] - bud[i])} ${act[i] >= bud[i] ? 'above' : 'below'} ${bl.toLowerCase()}` : '' })}</div></section>`;
-  // 3. Products: sales composition, production units (cost composition, bubble)
-  const L0 = A || B, UA = ovUnits(u, L0), UR = Object.fromEntries(ovUnits(u, R).map(r => [r.key, r])), UK = Object.fromEntries(ovUnits(u, K).map(r => [r.key, r]));
-  const catRows = Object.entries(L0.salesC).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), CT = sum(catRows.map(x => x[1]));
-  const comp = `<section id="ovs2"><h2 class="ovsec">Products and production units ${A ? '' : '<span class="pill warn">' + bl + ' figures</span>'}</h2><div class="grid2"><div class="card"><h3>Sales by category</h3>${ovDonut(catRows.map(([c, v]) => ({ label: catById(c).name, value: v, color: catColor(c, catRows) })))}
-    <div class="tw"><table><thead><tr><th>Category</th><th>Sales</th><th>Share</th><th>${R === K ? 'Benchmark' : bl} share</th></tr></thead><tbody>${catRows.map(([c, v]) => `<tr><td><i class="dotc" style="background:${catColor(c, catRows)}"></i>${esc(catById(c).name)}</td><td>${rs(v)}</td><td>${pct(v / CT, 1)}</td><td>${B && B.sales ? pct((B.salesC[c] || 0) / B.sales, 1) : '—'}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card"><h3>Production units: where each rupee of their sales goes</h3>${UA.filter(r => r.sales).length ? ovStack(UA.filter(r => r.sales).map(r => ({ label: r.name, rm: r.rmp, st: r.stp, rest: Math.max(0, r.margin), neg: r.margin })), [{ k: 'rm', name: 'Raw material', color: '#eb6834' }, { k: 'st', name: 'Production staff', color: '#8a63c9' }, { k: 'rest', name: 'Production contribution', color: '#0a7a3a' }]) : '<p class="note">No production units.</p>'}
-      <p class="note">Production contribution = sales of what the unit makes − its raw material − its staff. An analysis figure, not the P&L's gross contribution. Unit sales include what the branch's outlets sell of its goods, so they don't add up to the branch's own sales.</p></div></div>
-    <div class="grid2"><div class="card"><h3>Production units compared</h3><div class="tw"><table class="zebra"><thead><tr><th>Unit</th><th>Sales</th><th>RM %</th><th>Staff %</th><th>Combined %</th><th>${R === K ? 'Benchmark' : bl} combined</th><th>Difference</th><th>Contribution</th><th>Margin</th></tr></thead><tbody>
-      ${UA.filter(r => r.sales).map(r => { const x = UR[r.key], dd = x && x.cmb != null && r.cmb != null ? r.cmb - x.cmb : null; return `<tr><td><i class="dotc" style="background:${unitColor(r.key, UA.filter(q => q.sales).map(q => q.key))}"></i>${esc(r.name)}</td><td>${rs(r.sales)}</td><td>${pctOrDash(r.rmp)}</td><td>${r.unit ? pctOrDash(r.stp) : '—'}</td><td>${pctOrDash(r.cmb)}</td><td>${x ? pctOrDash(x.cmb) : '—'}</td><td class="${dd == null ? '' : dd > 0 ? 'incb' : 'incg'}">${dd == null ? '—' : spts(dd)}</td><td class="${r.contrib < 0 ? 'incb' : ''}">${rs(r.contrib)}</td><td>${pctOrDash(r.margin)}</td></tr>`; }).join('')}</tbody></table></div>
-      ${A ? `<p class="note"><button class="linkbtn" data-act="ov-inc">Staff incentives for these units →</button></p>` : ''}</div>
-    <div class="card"><h3>Production unit positioning</h3>${(() => { const pts = UA.filter(r => r.sales && r.unit), tot = sum(pts.map(r => r.sales)); return ovBubble(pts.map(r => ({ label: r.name, x: r.sales, y: r.margin, size: r.contrib, color: unitColor(r.key, UA.filter(q => q.sales).map(q => q.key)) })), pts.length ? tot / pts.length : 0, tot ? sum(pts.map(r => r.contrib)) / tot : 0); })()}</div></div></section>`;
+    <div class="card"><h3>Sales against ${bl.toLowerCase()}, month by month</h3>${ovBars({ ms: fy, vals: fy.map((m, i) => act[i] != null && bud[i] ? act[i] / bud[i] : null), tip: i => act[i] != null && bud[i] != null ? ` · Rs ${full(act[i] - bud[i])} ${act[i] >= bud[i] ? 'above' : 'below'} ${bl.toLowerCase()}` : '' })}</div></div></section>`;
+  // 3. Products: actuals where entered, the budget where not
+  const MX = ovMix(u, ms), L0 = MX.L || A || B, RX = s.ref === 'k' ? MX.K : MX.B, UA = ovUnits(u, L0), UR = Object.fromEntries(ovUnits(u, RX).map(r => [r.key, r])), US = UA.filter(r => r.sales), uCol = r => unitColor(r.key, US.map(q => q.key));
+  const catRows = Object.entries(ovJoinCats(L0.salesC)).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), CT = sum(catRows.map(x => x[1])), catB = ovJoinCats((MX.B || {}).salesC), BT = sum(Object.values(catB)), noRm = US.filter(r => r.rmp == null), lostU = Object.values(UR).filter(r => r.unit && r.sales && !US.some(q => q.key === r.key)); // units in the budget that no longer make anything: their products now sit in "Bought in / other"
+  const comp = `<section id="ovs2"><h2 class="ovsec o2">Products and production units</h2>${ovMixNote([MX], bl)}<div class="grid2"><div class="card"><h3>Sales by category</h3>${ovDonut(catRows.map(([c, v]) => ({ label: ovCatName(c), value: v, color: catColor(c, catRows) })))}
+    <div class="tw"><table><thead><tr><th>Category</th><th>Sales</th><th>Share</th><th>${bl} share</th></tr></thead><tbody>${catRows.map(([c, v]) => `<tr><td><i class="dotc" style="background:${catColor(c, catRows)}"></i>${esc(ovCatName(c))}</td><td>${rs(v)}</td><td>${pct(v / CT, 1)}</td><td>${BT ? pct((catB[c] || 0) / BT, 1) : '—'}</td></tr>`).join('')}</tbody></table></div></div>
+    <div><div class="card"><h3>Production units: where each rupee of their sales goes</h3>${US.some(r => r.rmp != null) ? ovStack(US.filter(r => r.rmp != null).map(r => ({ label: r.name, rm: r.rmp, st: r.stp, rest: Math.max(0, r.margin), neg: r.margin })), [{ k: 'rm', name: 'Raw material', color: C_COST.rm }, { k: 'st', name: 'Production staff', color: C_COST.st }, { k: 'rest', name: 'Production contribution', color: C_COST.rest }]) : US.length ? '' : '<p class="note">No production units.</p>'}${noRm.length ? `<p class="note">No raw material figure, actual or budgeted: ${noRm.map(r => esc(r.name)).join(', ')}.</p>` : ''}
+      <p class="note">Production contribution = sales of what the unit makes − its raw material − its staff. An analysis figure, not the P&L's gross contribution. Unit sales include what the branch's outlets sell of its goods, so they don't add up to the branch's own sales.</p></div>
+    <div class="card"><h3>Production unit positioning</h3>${(() => { const pts = US.filter(r => r.unit), kn = pts.filter(r => r.contrib != null), tot = sum(kn.map(r => r.sales)); return ovBubble(pts.map(r => ({ label: r.name, x: r.sales, y: r.margin, size: r.contrib, color: uCol(r) })), kn.length ? tot / kn.length : 0, tot ? sum(kn.map(r => r.contrib)) / tot : 0); })()}</div></div></div>
+    <div class="card"><h3>Production units compared</h3><div class="tw"><table class="zebra"><thead><tr><th>Unit</th><th>Sales</th><th>RM %</th><th>Staff %</th><th>Combined %</th><th>${s.ref === 'k' ? 'Benchmark' : bl} combined</th><th>Difference</th><th>Contribution</th><th>Margin</th></tr></thead><tbody>
+      ${US.map(r => { const x = r.unit || !lostU.length ? UR[r.key] : null, dd = x && x.cmb != null && r.cmb != null && (MX.act.length || s.ref === 'k') ? r.cmb - x.cmb : null; return `<tr><td><i class="dotc" style="background:${uCol(r)}"></i>${esc(r.name)}</td><td>${rs(r.sales)}</td><td>${pctOrDash(r.rmp)}</td><td>${r.unit ? pctOrDash(r.stp) : '—'}</td><td>${pctOrDash(r.cmb)}</td><td>${x ? pctOrDash(x.cmb) : '—'}</td><td class="${dd == null ? '' : dd > 0 ? 'incb' : 'incg'}">${dd == null ? '—' : spts(dd)}</td><td class="${r.contrib < 0 ? 'incb' : ''}">${r.contrib == null ? '—' : rs(r.contrib)}</td><td>${pctOrDash(r.margin)}</td></tr>`; }).join('')}</tbody></table></div>
+      ${lostU.length && US.some(r => !r.unit) ? `<p class="note">"Bought in / other" is not compared: it now holds products that the ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()} has under ${lostU.map(r => esc(r.name.trim())).join(', ')}.</p>` : ''}${A ? `<p class="note"><button class="linkbtn" data-act="ov-inc">Staff incentives for these units →</button></p>` : ''}</div></section>`;
   // 4. Cost efficiency trends (selectable metric and unit) and RM variance by category
   const metL = { rmp: 'Raw material %', stp: 'Production staff %', cmb: 'Combined production cost %', margin: 'Production contribution margin' }, met = metL[s.met] ? s.met : 'cmb';
-  const unitRow = (L, key) => { const rows = ovUnits(u, L); if (!rows.length) return null; if (key !== '_') return rows.find(r => r.key === key) || null; const t = rows.reduce((a, r) => ({ sales: a.sales + r.sales, rm: a.rm + r.rm, staff: a.staff + r.staff }), { sales: 0, rm: 0, staff: 0 }); return t.sales ? { rmp: t.rm / t.sales, stp: t.staff / t.sales, cmb: (t.rm + t.staff) / t.sales, margin: (t.sales - t.rm - t.staff) / t.sales } : null; };
-  const mv = (L, key) => { const r = unitRow(L, key); return r ? r[met] : null; };
-  const aV = fy.map(m => mv(ovA(u, m), s.unit)), bV = fy.map(m => mv(ovB(u, m), s.unit)), kV = fy.map(m => mv(ovK(u, m), s.unit));
+  const unitRow = (L, key) => { const rows = ovUnits(u, L); if (!rows.length) return null; if (key !== '_') return rows.find(r => r.key === key) || null; const t = rows.filter(r => r.unit).reduce((a, r) => ({ sales: a.sales + r.sales, staff: a.staff + r.staff }), { sales: 0, staff: 0 }); t.rm = ovUnitRm(u, L); return t.sales ? { rmp: t.rm / t.sales, stp: t.staff / t.sales, cmb: (t.rm + t.staff) / t.sales, margin: (t.sales - t.rm - t.staff) / t.sales } : null; }, fin = v => v == null || !isFinite(v) ? null : v;
+  const mv = (L, key) => { const r = unitRow(L, key); return r ? fin(r[met]) : null; };
+  const typed = m => s.unit === '_' && ovPart(u, m) && ovPart(u, m).tot && mv(ovPartTot(u, m), '_') != null; // the typed raw material total can be used as it is
+  const aV = fy.map(m => mv(typed(m) ? ovPartTot(u, m) : (ovPart(u, m) || {}).L, s.unit)), bV = fy.map(m => mv(ovPartB(u, m), s.unit)), kV = fy.map(m => mv(ovK(u, m), s.unit));
   const diff = s.diff ? fy.map((m, i) => aV[i] != null && (s.ref === 'k' ? kV[i] : bV[i]) != null ? aV[i] - (s.ref === 'k' ? kV[i] : bV[i]) : null) : null;
   const ptsFmt = v => spts(v);
-  const unitSel = `<select id="ov-unit" data-ch="ov-unit"><option value="_">All production (branch)</option>${keys.map(([k, n]) => `<option value="${k}"${s.unit === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const unitSel = `<select id="ov-unit" data-ch="ov-unit"><option value="_">All production units</option>${keys.map(([k, n]) => `<option value="${k}"${s.unit === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
   const metSel = `<select id="ov-met" data-ch="ov-met">${Object.entries(metL).map(([k, l]) => `<option value="${k}"${met === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const effChart = s.diff ? ovLine({ ms: fy, series: [{ name: `Actual − ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()} (percentage points)`, vals: diff, color: C_ACT }], fmt: ptsFmt, zero: false, zeroLine: true, note: met === 'margin' ? 'Above zero = better than the reference.' : 'Above zero = cost higher than the reference (worse); below zero = better.' })
-    : ovLine({ ms: fy, series: [{ name: 'Actual', vals: aV, color: C_ACT }, { name: bl, vals: bV, color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: kV, color: C_REF, dash: '2 4' }], fmt: v => pct(v, 1), zero: false });
+    : ovCols({ ms: fy, series: [{ name: 'Actual', vals: aV, color: C_ACT }, { name: bl, vals: bV, color: C_BUD }, { name: 'Benchmark', vals: kV, color: C_REF }], fmt: v => pct(v, 1) });
   // RM over / under the reference by category, in rupees (actual sales base)
   const rmCat = L => { const o = {}; if (!L) return o; for (const c of new Set([...Object.keys(L.salesC), ...Object.keys(L.rmC || {}), ...Object.keys(L.trC || {})])) { const base = (L.salesC[c] || 0) + ((L.supC || {})[c] || 0), cost = ((L.rmC || {})[c] || 0) + ((L.trC || {})[c] || 0); o[c] = { base, cost, r: base ? cost / base : null }; } return o; };
-  const ca = rmCat(A), cr = rmCat(R), rmRows = A && R ? Object.entries(ca).filter(([c, x]) => x.base && cr[c] && cr[c].r != null).map(([c, x]) => ({ label: catById(c).name, value: (x.r - cr[c].r) * x.base, tip: `actual ${pct(x.r, 1)} vs ${pct(cr[c].r, 1)} on a selling value of Rs ${full(x.base)}: Rs ${full((x.r - cr[c].r) * x.base)}` })).filter(r => Math.abs(r.value) >= 1).sort((a, b) => b.value - a.value) : [];
-  const eff = `<section id="ovs3"><h2 class="ovsec">Production cost efficiency</h2><div class="card"><header><h3>${metL[met]}</h3><div class="btns">${metSel}${unitSel}${ovSeg('diff', [['false', 'Trend'], ['true', 'Difference from ' + (s.ref === 'k' ? 'benchmark' : bl.toLowerCase())]])}</div></header>${effChart}</div>
-    <div class="card"><h3>Raw material over / under ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}, by category · ${periodTxt}</h3>${A ? ovDiverge(rmRows) : '<p class="note">Needs actuals.</p>'}
-      <p class="note">(Actual RM % − ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()} RM %) × actual sales of the category, so a small gap on a big category weighs more than a big gap on a small one.${s.ref === 'k' ? '' : ' Against the budget these add up to the raw material bar in the profit waterfall.'}</p></div></section>`;
+  const PE = ovEntered(u, ms), eR = s.ref === 'k' ? PE.K : PE.B, filled = new Set(PE.got.flatMap(m => [...ovPart(u, m).est, ...ovPart(u, m).none])), ca = rmCat(PE.A), cr = rmCat(eR), rmRows = PE.A && eR ? Object.entries(ca).filter(([c, x]) => x.base && isFinite(x.cost) && !filled.has(ovName(c)) && cr[c] && cr[c].r != null).map(([c, x]) => ({ label: ovName(c), value: (x.r - cr[c].r) * x.base, tip: `actual ${pct(x.r, 1)} vs ${pct(cr[c].r, 1)} on a selling value of Rs ${full(x.base)}: Rs ${full((x.r - cr[c].r) * x.base)}` })).filter(r => Math.abs(r.value) >= 1).sort((a, b) => b.value - a.value) : [];
+  const eff = `<section id="ovs3"><h2 class="ovsec o3">Production cost efficiency</h2><div class="grid2"><div class="card"><header><h3>${metL[met]}</h3><div class="btns">${metSel}${unitSel}${ovSeg('diff', [['false', 'Trend'], ['true', 'Difference from ' + (s.ref === 'k' ? 'benchmark' : bl.toLowerCase())]])}</div></header>${effChart}<p class="note">${keys.length || isRest(u) ? `Of the sales of what ${s.unit === '_' ? 'the production units make' : 'this unit makes'}; goods bought in are left out.` : 'This branch makes nothing itself, so there is no production cost.'}</p>${(() => { const e = [...new Set(fy.flatMap(m => { const q = ovPart(u, m); return !q || typed(m) ? [] : q.est.map(x => `${monthLabel(m)} ${x}`); }))]; return e.length ? `<p class="note">${bl} used where the actual cost is blank or has no breakdown: ${e.map(esc).join(', ')}.</p>` : ''; })()}${(() => { const e = fy.flatMap(m => ((ovPart(u, m) || {}).none || []).map(x => `${monthLabel(m)} ${x}`)); return e.length ? `<p class="note">Blank, with no ${bl.toLowerCase()} cost to use, so the actual is not shown or is too low: ${e.map(esc).join(', ')}.</p>` : ''; })()}</div>
+    <div class="card"><h3>Raw material over / under ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}, by category · ${periodTxt}</h3>${!PE.A ? `<p class="note">${ovWhy([u], ms, B, bl)}</p>` : PE.got.some(m => ovPart(u, m).tot) ? `<p class="note">No breakdown. ${RM_NOCAT}</p>` : ovDiverge(rmRows, money, s.ref === 'k' ? 'benchmark' : bl.toLowerCase())}${filled.size && !PE.got.some(m => ovPart(u, m).tot) ? `<p class="note">Left out, as the actual is blank: ${[...filled].map(esc).join(', ')}.</p>` : ''}
+      <p class="note">(Actual RM % − ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()} RM %) × actual sales of the category, so a small gap on a big category weighs more than a big gap on a small one.${s.ref === 'k' ? '' : ' Against the budget these add up to the raw material bar in the profit waterfall.'}</p></div></div></section>`;
   // 5. Wastage and overheads
   const series3 = (f) => [{ name: 'Actual', vals: fy.map(m => f(ovA(u, m))), color: C_ACT }, { name: bl, vals: fy.map(m => f(ovB(u, m))), color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: fy.map(m => f(ovK(u, m))), color: C_REF, dash: '2 4' }];
-  const wo = `<section id="ovs4"><h2 class="ovsec">Wastage and overheads</h2><div>${isRest(u) ? '' : `<div class="card"><header><h3>Wastage</h3>${ovSeg('wRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovLine({ ms: fy, series: series3(s.wRs ? RT.w : RT.wp), fmt: s.wRs ? money : v => pct(v, 1), zero: !!s.wRs })}</div>`}
-    <div class="card"><header><h3>Branch and regional overheads</h3>${ovSeg('ohRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovLine({ ms: fy, series: series3(s.ohRs ? RT.oh : RT.ohp), fmt: s.ohRs ? money : v => pct(v, 1), zero: !!s.ohRs })}
+  const wo = `<section id="ovs4"><h2 class="ovsec o4">${isRest(u) ? 'Branch and regional overheads' : 'Wastage, and branch and regional overheads'}</h2><div class="grid2">${isRest(u) ? '' : `<div class="card"><header><h3>Wastage</h3>${ovSeg('wRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovCols({ ms: fy, series: series3(s.wRs ? RT.w : RT.wp), fmt: s.wRs ? money : v => pct(v, 1) })}</div>`}
+    <div class="card"><header><h3>Branch and regional overheads</h3>${ovSeg('ohRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovCols({ ms: fy, series: series3(s.ohRs ? RT.oh : RT.ohp), fmt: s.ohRs ? money : v => pct(v, 1) })}
       <p class="note">${s.ohRs ? 'Rupees: did spending go up?' : '% of sales: a higher % with the same rupees means sales fell short.'} Switch to see the other.</p></div></div></section>`;
   // 6. Profitability: gross contribution, Rs 100 of sales, waterfall budget → actual net contribution
   const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: ohAll(L) / v, xo: (L.xo || 0) / v }; o.nc = opOf(L) / v; o.rest = Math.max(0, o.nc); o.neg = o.nc; return o; };
   const stackRows = [['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) }));
   const wf = A && B ? ovWaterfallData(A, B) : null;
-  const prof = `<section id="ovs5"><h2 class="ovsec">Profitability</h2><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovLine({ ms: fy, series: series3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1), zero: !!s.gcRs })}</div>
-    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack(stackRows, [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch and regional overheads', color: '#5b6662' }, ...XO_PART(A, B), { k: 'rest', name: 'Operating profit (before finance cost and tax)', color: '#0a7a3a' }])}
-      <p class="note">Sales here include sales to outlets. Finance cost and tax come after operating profit.</p></div>
-    <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: opOf(B) }, wf, { label: 'Actual operating profit', value: opOf(A) }) + `<p class="note">Sales volume = change in sales at the ${bl.toLowerCase()} gross profit margin; sales mix = the effect of selling more of higher- or lower-margin categories; raw material = the categories' cost % against ${bl.toLowerCase()} (as in the chart above). Other bars are the rupee differences. The bars add up exactly to the change.</p>` : '<p class="note">Needs actuals and a budget for the same months.</p>'}</div></section>`;
+  const prof = `<section id="ovs5"><h2 class="ovsec o5">Profitability</h2><div class="grid2"><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovCols({ ms: fy, series: series3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1) })}</div>
+    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack(stackRows, [{ k: 'rm', name: 'Raw material & purchases', color: C_COST.rm }, { k: 'sscl', name: 'SSCL', color: C_COST.sscl }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: C_COST.var }, { k: 'st', name: 'Staff (production, sales, incentives)', color: C_COST.st }, { k: 'oh', name: 'Branch and regional overheads', color: C_COST.oh }, ...XO_PART(A, B), { k: 'rest', name: 'Operating profit (before finance cost and tax)', color: C_COST.rest }])}
+      <p class="note">Sales here include sales to outlets. Finance cost and tax come after operating profit. Benchmark = benchmark ratios × budgeted sales.</p></div></div>
+    <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: opOf(B) }, wf, { label: 'Actual operating profit', value: opOf(A) }) + `<p class="note">Sales volume = change in sales at the ${bl.toLowerCase()} gross profit margin; sales mix = the effect of selling more of higher- or lower-margin categories; raw material = the categories' cost % against ${bl.toLowerCase()} (as in the chart above). Other bars are the rupee differences. The bars add up exactly to the change.</p>` : `<p class="note">${ovWhy([u], ms, B, bl)}</p>`}</div></section>`;
   // 7. Exceptions
-  return head + likeNote(ui.scope, P.got) + kpis + traj + comp + eff + wo + prof + ovExceptions(u, A, B, K, periodTxt, bl) + ovExtras('ovs7', fy, m => ({ A: ovA(u, m), B: ovB(u, m), K: ovK(u, m) }), A, B, K, bl, periodTxt);
+  return head + likeNote(ui.scope, P.got) + ovMissing('ovsm', [u]) + kpis + traj + comp + eff + wo + prof + ovBeBranch(u, fy, bl) + ovForecast('ovsf', [u], fy, bl) + ovExceptions(u, A, B, K, periodTxt, bl, ms) + ovExtras('ovs7', fy, m => ({ A: ovA(u, m), B: ovB(u, m), K: ovK(u, m) }), A, B, K, bl, periodTxt);
 }
 // Budget → actual net contribution, reconciling exactly.
 function ovWaterfallData(A, B) {
@@ -6036,11 +6231,13 @@ function ovWaterfallData(A, B) {
     { label: 'Production staff', value: -(A.prod - B.prod) }, { label: 'Sales staff', value: -(A.ss - B.ss) }, { label: 'Staff incentives', value: -((A.inc || 0) - (B.inc || 0)) }, { label: 'Branch and regional overheads', value: -(ohAll(A) - ohAll(B)) }, { label: 'Other costs', value: -((A.xo || 0) - (B.xo || 0)) }];
   return steps.filter(x => Math.abs(x.value) >= 0.5);
 }
-function ovExceptions(u, A, B, K, periodTxt, bl) {
+// Gross profit on each budgeted rupee of sales (after raw material and purchases): what a rupee of lost sales takes off profit.
+const gpShare = B => { const R = rev(B); return R ? Math.max(0, (R - B.rm - B.tr) / R) : 0; };
+function ovExceptions(u, A, B, K, periodTxt, bl, ms) {
   const al = CFG().alerts, out = [];
   if (A && B) {
     const add = (what, a, b, impact, isPts, base) => { const off = base ? Math.abs(impact / base) * 100 : 0; if (impact >= -0.5) return; const sev = off >= num(al.red) ? 'bad' : off >= num(al.amber) ? 'warn' : null; if (sev) out.push({ what, a, b, impact, isPts, sev, off }); };
-    add('Sales', A.sales, B.sales, A.sales - B.sales, false, B.sales);
+    add('Sales', A.sales, B.sales, (A.sales - B.sales) * gpShare(B), false, B.sales * gpShare(B));
     add('Gross contribution', A.gc, B.gc, A.gc - B.gc, false, Math.abs(B.gc));
     const rr = (k, label) => { const a = RT[k](A), b = RT[k](B); if (a == null || b == null) return; const base = k === 'stp' ? A.sales + (A.supV || 0) : k === 'wp' ? A.sales : rev(A); add(label, a, b, -(a - b) * base, true, b * base); };
     rr('rmp', 'Raw material & purchases %'); rr('stp', 'Production staff %'); if (!isRest(u)) rr('wp', 'Wastage %'); rr('ohp', 'Branch and regional overheads %');
@@ -6050,9 +6247,9 @@ function ovExceptions(u, A, B, K, periodTxt, bl) {
     ovUnits(u, A).filter(r => r.unit && r.sales).forEach(r => { const x = UR[r.key]; if (x && x.cmb != null && r.cmb != null) add(`${r.name}: combined production cost %`, r.cmb, x.cmb, -(r.cmb - x.cmb) * r.sales, true, x.cmb * r.sales); });
   }
   const f = (x, v) => x.isPts ? pct(v, 1) : money(v);
-  return `<section id="ovs6"><h2 class="ovsec">Performance exceptions · ${periodTxt}</h2><div class="card">${!A || !B ? '<p class="note">Needs actuals and a budget for the same months.</p>' : out.length ? `<div class="tw"><table class="zebra"><thead><tr><th>Item</th><th>Actual</th><th>${bl}</th><th>Difference</th><th>Effect on profit</th><th></th></tr></thead><tbody>
+  return `<section id="ovs6"><h2 class="ovsec o6">Performance exceptions · ${periodTxt}</h2><div class="card">${!A || !B ? `<p class="note">${ovWhy([u], ms, B, bl)}</p>` : out.length ? `<div class="tw"><table class="zebra"><thead><tr><th>Item</th><th>Actual</th><th>${bl}</th><th>Difference</th><th>Effect on profit</th><th></th></tr></thead><tbody>
     ${out.sort((a, b) => a.impact - b.impact).map(x => `<tr><td><span class="pill ${x.sev}">${x.sev === 'bad' ? 'Act' : 'Watch'}</span> ${esc(x.what)}</td><td>${f(x, x.a)}</td><td>${f(x, x.b)}</td><td>${x.isPts ? spts(x.a - x.b) : spct(x.b ? (x.a - x.b) / Math.abs(x.b) : null)}</td><td class="incb">${money(x.impact)}</td><td><button class="linkbtn" data-act="ov-var">Variance analysis →</button></td></tr>`).join('')}</tbody></table></div>` : '<p>Nothing beyond the alert levels in Set-up. 👍</p>'}
-    <p class="note">Shown when the effect is beyond the alert levels in Set-up (watch ${CFG().alerts.amber}%, act ${CFG().alerts.red}% off). Percentage points (pts) for ratios; the effect on profit is the gap × actual sales.</p></div></section>`;
+    <p class="note">Shown when the effect is beyond the alert levels in Set-up (watch ${CFG().alerts.amber}%, act ${CFG().alerts.red}% off). Percentage points (pts) for ratios; the effect on profit is the gap × actual sales. A sales shortfall counts only the gross profit lost on it. Some lines are part of others, so don't add them up.</p></div></section>`;
 }
 // ---------- Wiring ----------
 const OV_OLD = VIEWS.overview.main;
@@ -6094,7 +6291,7 @@ async function histCh(d, el, val) {
 function ovScopeMonth(sc, m) {
   return Engine.m(`ovsm:${JSON.stringify(sc)}:${m}`, () => {
     const only = reportedSet(sc, m), A = only.size ? scopeL(sc, m, 'actual', only) : null;
-    const Bl = only.size ? likeL(sc, m, 'bp', only) : null, Bf = scopeUnits(sc).some(u => ovB(u, m)) ? scopeL(sc, m, 'bp') : null, K = only.size ? scopeL(sc, m, 'bench', only) : null;
+    const Bl = only.size ? likeL(sc, m, 'bp', only) : null, Bf = scopeUnits(sc).some(u => ovB(u, m)) ? scopeL(sc, m, 'bp') : null, K = scopeUnits(sc).some(u => ovK(u, m)) ? scopeL(sc, m, 'benchP', only.size ? only : undefined) : null;
     const open = scopeUnits(sc).filter(u => openIn(u, m)).length;
     return { A, Bl, Bf, K, n: only.size, open };
   });
@@ -6104,18 +6301,19 @@ function ovScopePeriod(sc, ms) {
   const S = list => list.length ? sumL(list) : null;
   return { A: S(X.map(x => x.A).filter(Boolean)), B: got.length ? S(X.map(x => x.Bl).filter(Boolean)) : S(X.map(x => x.Bf).filter(Boolean)), K: S(X.map(x => x.K).filter(Boolean)), got, X };
 }
-// Production units by type across the branches in view (each branch like for like over its own reported months).
-function ovTypeRows(sc, ms, which) {
+// Production units by type across the branches in view. pairs: [[branch, figures]]
+function ovTypeSum(pairs) {
   const T = {};
-  for (const u of scopeUnits(sc)) {
-    const P = ovPeriod(u, ms), L = which === 'A' ? P.A : which === 'B' ? P.B : P.K; if (!L) continue;
+  for (const [u, L] of pairs) { if (!L) continue;
     for (const r of ovUnits(u, L)) { if (!r.unit) continue; const t = incDeptType(u, r.key) || r.key, x = T[t] = T[t] || { key: t, name: incTypeName(t), sales: 0, rm: 0, staff: 0, n: new Set() }; x.sales += r.sales; x.rm += r.rm; x.staff += r.staff; x.n.add(u.id); }
   }
-  return Object.values(T).map(x => ({ ...x, n: x.n.size, contrib: x.sales - x.rm - x.staff, rmp: x.sales ? x.rm / x.sales : null, stp: x.sales ? x.staff / x.sales : null, cmb: x.sales ? (x.rm + x.staff) / x.sales : null, margin: x.sales ? (x.sales - x.rm - x.staff) / x.sales : null }));
+  return Object.values(T).map(x => ({ ...x, n: x.n.size, contrib: ovNum(x.sales - x.rm - x.staff), rmp: x.sales ? ovNum(x.rm / x.sales) : null, stp: x.sales ? x.staff / x.sales : null, cmb: x.sales ? ovNum((x.rm + x.staff) / x.sales) : null, margin: x.sales ? ovNum((x.sales - x.rm - x.staff) / x.sales) : null }));
 }
+// Each branch like for like over its own months with complete actuals.
+const ovTypeRows = (sc, ms, which) => ovTypeSum(scopeUnits(sc).map(u => [u, ovPeriod(u, ms)[which]]));
 // ---------- More charts ----------
-function ovStackCols({ ms, groups, lines = [], refs = [], h = 280 }) {
-  const W = 900, P = { l: 70, r: 16, t: 14, b: 28 }, n = ms.length, cw = (W - P.l - P.r) / n;
+function ovStackCols({ ms, groups, lines = [], refs = [], h = 270 }) {
+  const W = OV_W, P = { l: 66, r: 14, t: 14, b: 28 }, n = ms.length, cw = (W - P.l - P.r) / n;
   const tot = ms.map((m, i) => sum(groups.map(g => Math.max(0, g.vals[i] || 0)))), S = niceScale([...tot, ...lines.flatMap(l => l.vals), ...refs.map(r => r.value), 0], true);
   const y = v => P.t + (h - P.t - P.b) * (S.max - v) / (S.max - S.min || 1), x = i => P.l + cw * i + cw / 2;
   const path = s => { let d = '', on = false; s.vals.forEach((v, i) => { if (v != null && isFinite(v)) { d += `${on ? 'L' : 'M'}${x(i)},${y(v)}`; on = true; } else on = false; }); return d; };
@@ -6138,8 +6336,8 @@ function ovGrade(a, ref, kind) {
   if (kind === 'ach') return { cls: a >= 1 ? 'hm-g' : a >= 0.95 ? 'hm-a' : 'hm-r', d };
   const g = kind === 'cost' ? -d : d; return { cls: g >= -0.00001 ? 'hm-g' : g >= -0.01 ? 'hm-a' : 'hm-r', d };
 }
-const HEAT_KPIS = [['ach', 'Sales vs budget', 'ach'], ['gcp', 'Gross contribution %', 'up'], ['rmp', 'Raw material %', 'cost'], ['stp', 'Production staff %', 'cost'], ['cmb', 'Combined production cost %', 'cost'], ['ohp', 'Branch and regional overheads %', 'cost'], ['wp', 'Wastage %', 'cost'], ['ncp', 'Operating profit %', 'up']];
-const cmbOf = (u, L) => { if (!L) return null; const rows = ovUnits(u, L).filter(r => r.unit), s = sum(rows.map(r => r.sales)); return s ? sum(rows.map(r => r.rm + r.staff)) / s : null; };
+const HEAT_KPIS = [['ach', 'Sales vs budget', 'ach'], ['gcp', 'Gross contribution %', 'up'], ['rmp', 'Raw material & purchases %', 'cost'], ['stp', 'Production staff %', 'cost'], ['cmb', 'Combined production cost % (of what it makes)', 'cost'], ['ohp', 'Branch and regional overheads %', 'cost'], ['wp', 'Wastage %', 'cost'], ['ncp', 'Operating profit %', 'up']];
+const cmbOf = (u, L) => { if (!L) return null; const rows = ovUnits(u, L).filter(r => r.unit), s = sum(rows.map(r => r.sales)); return s ? ovNum((ovUnitRm(u, L) + sum(rows.map(r => r.staff))) / s) : null; };
 function ovKpiVal(k, L, u, B) {
   if (!L) return null;
   if (k === 'ach') return B && B.sales ? L.sales / B.sales : null;
@@ -6156,16 +6354,16 @@ function ovScope() {
   const head = `<div class="card ovhead"><header><h2>${isG ? 'Group' : 'Regional'} Overview · ${esc(name)}</h2><span class="ovdate">Financial year ${fyLabel(ui.ym)} · ${periodTxt}</span></header>
     <div class="btns"><button class="btn primary" data-act="ov-present" title="Full screen, one chart or table per slide; manager pay never shown">▶ Present</button>${ovSeg('mode', [['m', 'Month'], ['ytd', 'Year to date']])}${ovSeg('ref', [['b', 'Against ' + bl.toLowerCase()], ['k', 'Against benchmark']])}
       <span class="note">${s.mode === 'm' ? `${lastX.n} of ${lastX.open} branches with complete actuals for ${monthLabel(ui.ym)}` : `${P.got.length} of ${ms.length} months with actuals`}: figures compare like for like with the ${bl.toLowerCase()} of the same branches.</span></div>
-    <nav class="ovnav">${[[0, 'Executive'], [1, 'Sales'], [2, 'Products'], [3, 'Branch comparison'], [4, 'Cost & overheads'], isG ? [5, 'Production units across branches'] : null, [6, 'Expansion'], [7, 'Profitability'], [8, 'Exceptions'], [9, 'Benchmarks & tasks']].filter(Boolean).map(([n, t]) => `<a href="#ovr${n}">${t}</a>`).join('')}</nav></div>`;
+    <nav class="ovnav">${[['m', 'Missing entries'], [0, 'Executive'], [1, 'Sales'], [2, 'Products'], [3, 'Branch comparison'], [4, 'Cost & overheads'], isG ? [5, 'Production units across branches'] : null, [6, 'Expansion'], [7, 'Profitability'], ['b', 'Break-even'], ['f', 'Forecast'], [8, 'Exceptions'], [9, 'Benchmarks & tasks']].filter(Boolean).map(([n, t]) => `<a href="#ovr${n}">${t}</a>`).join('')}</nav></div>`;
   if (!A && !B) return head + '<div class="card"><p>No budget or actual figures in this period.</p></div>';
   const kp = (lab, k, kind, sub, ref = R) => ovKpi(lab, A ? RT[k](A) : null, ref ? RT[k](ref) : null, k, kind, sub);
   const ach = A && B && B.sales ? A.sales / B.sales : null;
   const hoP = L => L && rev(L) ? (L.ho + num((L.ohB || {}).hof)) / rev(L) : null;
-  const typesA = ovTypeRows(sc, ms, 'A'), typesR = ovTypeRows(sc, ms, s.ref === 'k' ? 'K' : 'B'), tA = typesA.reduce((a, r) => ({ s: a.s + r.sales, c: a.c + r.rm + r.staff }), { s: 0, c: 0 }), tR = typesR.reduce((a, r) => ({ s: a.s + r.sales, c: a.c + r.rm + r.staff }), { s: 0, c: 0 });
+  const typesA = ovTypeRows(sc, ms, 'A'), typesR = ovTypeRows(sc, ms, s.ref === 'k' ? 'K' : 'B'), tA = typesA.reduce((a, r) => ({ s: a.s + r.sales, c: a.c + r.staff }), { s: 0, c: A ? sum(units.map(u => { const L = ovPeriod(u, ms).A; return L && ovUnits(u, L).some(r => r.unit) ? ovUnitRm(u, L) : 0; })) : 0 }), tR = typesR.reduce((a, r) => ({ s: a.s + r.sales, c: a.c + r.rm + r.staff }), { s: 0, c: 0 });
   const b0 = currentBudget(), lastM = b0 ? b0.months[b0.months.length - 1] : months()[months().length - 1], tgtL = scopeL(sc, lastM, 'bp');
-  const kpis = `<section id="ovr0"><h2 class="ovsec">Executive overview</h2>${A ? '' : `<div class="callout warn">No complete actuals for ${periodTxt} yet: the ${bl.toLowerCase()} only.</div>`}<div class="ovkpis">
+  const kpis = `<section id="ovr0"><h2 class="ovsec o0">Executive overview</h2>${A ? '' : `<div class="callout warn">The cards show the ${bl.toLowerCase()} only. ${ovWhy(units, ms, B, bl)}</div>`}<div class="ovkpis">
     ${kp(isG ? 'Group sales' : 'Regional sales', 'sales', 'rs', ach != null ? `${pct(ach, 0)} of ${bl.toLowerCase()}` : '', B)}${kp('Gross contribution', 'gc', 'rs')}${kp('Gross contribution %', 'gcp', 'pct')}
-    ${ovKpi('Combined production cost', A && tA.s ? tA.c / tA.s : null, tR.s ? tR.c / tR.s : null, 'cmb', 'cost', 'raw material + production staff, of the sales of what is made')}
+    ${ovKpi('Combined production cost', A && tA.s ? ovNum(tA.c / tA.s) : null, tR.s ? tR.c / tR.s : null, 'cmb', 'cost', 'raw material + production staff, of the sales of what is made')}
     ${kp('Branch and regional overheads', 'ohp', 'cost')}
     ${isG ? ovKpi('Central overheads (HO fees)', hoP(A), hoP(R), 'ho', 'cost') : ''}
     ${kp('Operating profit (before finance cost and tax)', 'nc', 'rs')}${kp('Cash profit (profit after capex)', 'pac', 'rs')}${isG ? kp('Staff incentives paid', 'inc', 'n', 'for the previous month', B) : ''}
@@ -6174,48 +6372,51 @@ function ovScope() {
   const parts = isG ? scopeRegions(sc).map((r, i) => ({ name: r.name, sc: { kind: 'region', id: r.id }, color: OV_PAL[i % OV_PAL.length] })) : units.map((u, i) => ({ name: u.name + (u.type === 'franchise' ? ' (franchise)' : '') + (u.planned ? ' (new)' : ''), u, color: OV_PAL[i % OV_PAL.length], hatch: !!u.planned || (u.opens && fy.includes(u.opens)) }));
   const groups = parts.map(p => ({ ...p, vals: fy.map(m => p.u ? (ovA(p.u, m) || {}).sales ?? null : (ovScopeMonth(p.sc, m).A || {}).sales ?? null) }));
   const budV = fy.map(m => { const x = ovScopeMonth(sc, m); return x.Bf ? x.Bf.sales : null; }), prevV = fy.map(m => { const v = units.map(u => prevYearSales(u, ymAdd(m, -12))); return v.some(x => x != null) ? sum(v.map(x => num(x))) : null; });
-  const sales = `<section id="ovr1"><h2 class="ovsec">Sales</h2><div class="card"><h3>${isG ? 'Group sales by region' : 'Regional sales by branch'} · ${fyLabel(ui.ym)}</h3>
-    ${ovStackCols({ ms: fy, groups, lines: [{ name: `${bl} (all branches)`, vals: budV, color: C_BUD, dash: '7 5' }, ...(prevV.some(v => v != null) ? [{ name: 'Last year', vals: prevV, color: C_PREV, dash: '2 4' }] : [])], refs: tgtL ? [{ name: `Final monthly target (${monthLabel(lastM)})`, value: tgtL.sales }] : [] })}
-    <p class="note">Columns: actual sales of branches with complete figures${isG ? ', by region' : '; hatched = new outlets opened this year'}. A month where not every branch is in yet shows lower than the budget line for that reason.${isG ? ' Click a region in the menu to see it on its own.' : ''}</p></div>
-    <div class="card"><h3>Sales against ${bl.toLowerCase()}, month by month (same branches)</h3>${ovBars({ ms: fy, vals: fy.map(m => { const x = ovScopeMonth(sc, m); return x.A && x.Bl && x.Bl.sales ? x.A.sales / x.Bl.sales : null; }), why: fy.map(m => { const x = ovScopeMonth(sc, m); return !x.A ? 'no actuals' : 'no ' + bl.toLowerCase() + ' sales'; }) })}</div></section>`;
+  const sales = `<section id="ovr1"><h2 class="ovsec o1">Sales</h2><div class="grid2"><div class="card"><h3>${isG ? 'Group sales by region' : 'Regional sales by branch'} · ${fyLabel(ui.ym)}</h3>
+    ${ovStackCols({ ms: fy, groups, lines: [{ name: `${bl} (all branches)`, vals: budV, color: '#222', dash: '7 5' }, ...(prevV.some(v => v != null) ? [{ name: 'Last year', vals: prevV, color: C_PREV, dash: '2 4' }] : [])], refs: tgtL ? [{ name: `Final monthly target (${monthLabel(lastM)})`, value: tgtL.sales }] : [] })}
+    <p class="note">Columns: actual sales of branches with complete figures${isG ? ', by region' : '; hatched = new outlets opened this year'}. A month where not every branch is in yet shows lower than the budget line for that reason.${(h => h.length && h.length < units.length ? ` Last year covers only ${h.map(u => esc(u.name)).join(', ')}.` : '')(units.filter(u => fy.some(m => prevYearSales(u, ymAdd(m, -12)) != null)))}${isG ? ' Click a region in the menu to see it on its own.' : ''}</p></div>
+    <div class="card"><h3>Sales against ${bl.toLowerCase()}, month by month (same branches)</h3>${ovBars({ ms: fy, vals: fy.map(m => { const x = ovScopeMonth(sc, m); return x.A && x.Bl && x.Bl.sales ? x.A.sales / x.Bl.sales : null; }), why: fy.map(m => { const x = ovScopeMonth(sc, m); return !x.A ? 'no actuals' : 'no ' + bl.toLowerCase() + ' sales'; }) })}</div></div></section>`;
   // Products: category mix and production units by type
-  const L0 = A || B, catRows = Object.entries(L0.salesC).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), CT = sum(catRows.map(x => x[1])), TR = Object.fromEntries(typesR.map(r => [r.key, r]));
-  const prods = `<section id="ovr2"><h2 class="ovsec">Products and production units</h2><div class="grid2"><div class="card"><h3>Sales by category</h3>${ovDonut(catRows.map(([c, v]) => ({ label: catById(c).name, value: v, color: catColor(c, catRows) })))}
-    <div class="tw"><table><thead><tr><th>Category</th><th>Sales</th><th>Share</th></tr></thead><tbody>${catRows.map(([c, v]) => `<tr><td><i class="dotc" style="background:${catColor(c, catRows)}"></i>${esc(catById(c).name)}</td><td>${rs(v)}</td><td>${pct(v / CT, 1)}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card"><h3>Production units by type (all branches)</h3>${(A ? typesA : ovTypeRows(sc, ms, 'B')).length ? ovStack((A ? typesA : ovTypeRows(sc, ms, 'B')).filter(r => r.sales).map(r => ({ label: `${r.name} (${r.n})`, rm: r.rmp, st: r.stp, rest: Math.max(0, r.margin), neg: r.margin })), [{ k: 'rm', name: 'Raw material', color: '#eb6834' }, { k: 'st', name: 'Production staff', color: '#8a63c9' }, { k: 'rest', name: 'Production contribution', color: '#0a7a3a' }]) : '<p class="note">No production units.</p>'}
-      <div class="tw"><table class="zebra"><thead><tr><th>Type (branches)</th><th>Sales</th><th>Combined %</th><th>${s.ref === 'k' ? 'Benchmark' : bl}</th><th>Difference</th><th>Contribution</th></tr></thead><tbody>${typesA.filter(r => r.sales).map(r => { const x = TR[r.key], d = x && x.cmb != null && r.cmb != null ? r.cmb - x.cmb : null; return `<tr><td>${esc(r.name)} (${r.n})</td><td>${rs(r.sales)}</td><td>${pctOrDash(r.cmb)}</td><td>${x ? pctOrDash(x.cmb) : '—'}</td><td class="${d == null ? '' : d > 0 ? 'incb' : 'incg'}">${d == null ? '—' : spts(d)}</td><td class="${r.contrib < 0 ? 'incb' : ''}">${rs(r.contrib)}</td></tr>`; }).join('')}</tbody></table></div></div></div></section>`;
+  const MX = units.map(u => ovMix(u, ms)).filter(x => x.L), typesM = ovTypeSum(MX.map(x => [x.u, x.L])).filter(r => r.sales), TR = Object.fromEntries(ovTypeSum(MX.map(x => [x.u, s.ref === 'k' ? x.K : x.B])).map(r => [r.key, r])), anyAct = MX.some(x => x.act.length);
+  const catRows = Object.entries(ovJoinCats(sumL(MX.map(x => x.L)).salesC)).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), CT = sum(catRows.map(x => x[1]));
+  const prods = `<section id="ovr2"><h2 class="ovsec o2">Products and production units</h2>${ovMixNote(MX, bl)}<div class="grid2"><div class="card"><h3>Sales by category</h3>${ovDonut(catRows.map(([c, v]) => ({ label: ovCatName(c), value: v, color: catColor(c, catRows) })))}
+    <div class="tw"><table><thead><tr><th>Category</th><th>Sales</th><th>Share</th></tr></thead><tbody>${catRows.map(([c, v]) => `<tr><td><i class="dotc" style="background:${catColor(c, catRows)}"></i>${esc(ovCatName(c))}</td><td>${rs(v)}</td><td>${pct(v / CT, 1)}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>Production units by type (all branches)</h3>${typesM.length ? ovStack(typesM.filter(r => r.rmp != null).map(r => ({ label: `${r.name} (${r.n})`, rm: r.rmp, st: r.stp, rest: Math.max(0, r.margin), neg: r.margin })), [{ k: 'rm', name: 'Raw material', color: C_COST.rm }, { k: 'st', name: 'Production staff', color: C_COST.st }, { k: 'rest', name: 'Production contribution', color: C_COST.rest }]) : '<p class="note">No production units.</p>'}
+      <div class="tw"><table class="zebra"><thead><tr><th>Type (branches)</th><th>Sales</th><th>Combined %</th><th>${s.ref === 'k' ? 'Benchmark' : bl}</th><th>Difference</th><th>Contribution</th></tr></thead><tbody>${typesM.map(r => { const x = TR[r.key], d = x && x.cmb != null && r.cmb != null && (anyAct || s.ref === 'k') ? r.cmb - x.cmb : null; return `<tr><td>${esc(r.name)} (${r.n})</td><td>${rs(r.sales)}</td><td>${pctOrDash(r.cmb)}</td><td>${x ? pctOrDash(x.cmb) : '—'}</td><td class="${d == null ? '' : d > 0 ? 'incb' : 'incg'}">${d == null ? '—' : spts(d)}</td><td class="${r.contrib < 0 ? 'incb' : ''}">${r.contrib == null ? '—' : rs(r.contrib)}</td></tr>`; }).join('')}</tbody></table></div></div></div></section>`;
   // Branch comparison heatmap (branches × KPIs; consistent branch order; no ranking) and wastage by branch
   const heatUnits = units, PU = Object.fromEntries(heatUnits.map(u => [u.id, ovPeriod(u, ms)]));
   const cellOf = (u, k, kind) => { const p = PU[u.id], a = ovKpiVal(k, p.A, u, p.B), ref = k === 'ach' ? 1 : ovKpiVal(k, s.ref === 'k' ? p.K : p.B, u, p.B); const g = ovGrade(a, ref, kind);
-    const txt = a == null ? 'n/a' : k === 'ach' ? pct(a, 0) : pct(a, 1); return { txt, cls: g.cls, tip: a == null ? 'no complete actuals' : ref == null ? 'no reference' : `${s.ref === 'k' && k !== 'ach' ? 'benchmark' : bl.toLowerCase()} ${k === 'ach' ? '100%' : pct(ref, 1)} · difference ${k === 'ach' ? spct(a - 1) : spts(a - ref)}` }; };
+    const txt = a == null ? 'n/a' : k === 'ach' ? pct(a, 0) : pct(a, 1); return { txt, cls: g.cls, tip: a == null ? (k === 'cmb' && rmNoCat(p.A) ? RM_NOCAT : 'no complete actuals') : ref == null ? 'no reference' : `${s.ref === 'k' && k !== 'ach' ? 'benchmark' : bl.toLowerCase()} ${k === 'ach' ? '100%' : pct(ref, 1)} · difference ${k === 'ach' ? spct(a - 1) : spts(a - ref)}` }; };
   const isRestCol = HEAT_KPIS.filter(([k]) => k !== 'wp' || !heatUnits.every(isRest));
-  const heat = `<section id="ovr3"><h2 class="ovsec">Branch comparison · ${periodTxt}</h2><div class="card"><p class="note">Green: as good as or better than the ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}. Amber: up to 1 point worse (sales: up to 5% short). Red: more. Hover a cell for the reference and the difference. Branches are always in the same order; this is not a ranking.</p>
+  const heat = `<section id="ovr3"><h2 class="ovsec o3">Branch comparison · ${periodTxt}</h2><div class="card"><p class="note">Green: as good as or better than the ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}. Amber: up to 1 point worse (sales: up to 5% short). Red: more. Hover a cell for the reference and the difference. Branches are always in the same order; this is not a ranking.</p>
     ${ovHeat(heatUnits.map(u => `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${u.id}">${esc(u.name)}</button>${fr(u)}`), isRestCol.map(x => x[0] === 'ach' ? (s.ref === 'k' ? 'Sales vs budget' : 'Sales vs ' + bl.toLowerCase()) : x[1]), (i, j) => { const [k, , kind] = isRestCol[j], u = heatUnits[i]; if (k === 'wp' && isRest(u)) return { txt: '—', cls: 'hm-n', tip: 'restaurants have no wastage line' }; if ((k === 'stp' || k === 'cmb') && !ovUnits(u, PU[u.id].A || PU[u.id].B).some(r => r.unit)) return { txt: '—', cls: 'hm-n', tip: 'no production at this branch' }; return cellOf(u, k, kind); }, 'Branch')}</div>
-    ${!heatUnits.every(isRest) ? `<div class="card"><h3>Wastage, branch by branch · ${periodTxt}</h3>${ovDiverge(heatUnits.filter(u => !isRest(u)).map(u => { const p = PU[u.id], a = p.A ? RT.wp(p.A) : null, r = (s.ref === 'k' ? p.K : p.B) ? RT.wp(s.ref === 'k' ? p.K : p.B) : null; return a == null || r == null ? null : { label: u.name, value: (a - r) * 100, tip: `wastage ${pct(a, 1)} vs ${pct(r, 1)}: Rs ${full((a - r) * p.A.sales)}` }; }).filter(Boolean).sort((x, y) => y.value - x.value), v => `${v >= 0 ? '' : '−'}${Math.abs(v).toFixed(2)} pts`)}<p class="note">Wastage % of sales against the ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}, in percentage points (red = more wastage).</p></div>` : ''}</section>`;
+    ${!heatUnits.every(isRest) ? `<div class="grid2"><div class="card"><h3>Wastage, branch by branch · ${periodTxt}</h3>${ovDiverge(heatUnits.filter(u => !isRest(u)).map(u => { const p = PU[u.id], a = p.A ? RT.wp(p.A) : null, r = (s.ref === 'k' ? p.K : p.B) ? RT.wp(s.ref === 'k' ? p.K : p.B) : null; return a == null || r == null ? null : { label: u.name, value: (a - r) * 100, tip: `wastage ${pct(a, 1)} vs ${pct(r, 1)}: Rs ${full((a - r) * p.A.sales)}` }; }).filter(Boolean).sort((x, y) => y.value - x.value), v => `${v >= 0 ? '' : '−'}${Math.abs(v).toFixed(2)} pts`, s.ref === 'k' ? 'benchmark' : bl.toLowerCase())}<p class="note">Wastage % of sales against the ${s.ref === 'k' ? 'benchmark' : bl.toLowerCase()}, in percentage points (red = more wastage).</p></div></div>` : ''}</section>`;
   // Cost and overhead trends
   const ovSel = isG && s.ohSel === 'ho' ? 'ho' : 'comb', ohF = ovSel === 'ho' ? L => s.ohRs ? (L ? L.ho + num((L.ohB || {}).hof) : null) : hoP(L) : s.ohRs ? RT.oh : RT.ohp;
   const trend3 = f => [{ name: 'Actual', vals: fy.map(m => f(ovScopeMonth(sc, m).A)), color: C_ACT }, { name: bl, vals: fy.map(m => { const x = ovScopeMonth(sc, m); return f(x.A ? x.Bl : x.Bf); }), color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: fy.map(m => f(ovScopeMonth(sc, m).K)), color: C_REF, dash: '2 4' }];
   // like for like: months with actuals use the reporting branches on all three lines; later months show the budget of all branches
-  const cmbScope = which => fy.map(m => { const lfl = !!ovScopeMonth(sc, m).A; let sS = 0, c = 0;
-    for (const u of units) { if (lfl && !ovA(u, m)) continue; const L = which === 'A' ? ovA(u, m) : which === 'K' ? ovK(u, m) : ovB(u, m); if (!L) continue; for (const r of ovUnits(u, L)) if (r.unit) { sS += r.sales; c += r.rm + r.staff; } }
-    return sS ? c / sS : null; });
-  const costs = `<section id="ovr4"><h2 class="ovsec">Cost efficiency and overheads</h2><div class="card"><h3>Combined production cost % (raw material + production staff)</h3>${ovLine({ ms: fy, series: [{ name: 'Actual', vals: cmbScope('A'), color: C_ACT }, { name: bl, vals: cmbScope('B'), color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: cmbScope('K'), color: C_REF, dash: '2 4' }], fmt: v => pct(v, 1), zero: false })}</div>
+  const rmKnown = (u, m) => ovPart(u, m) && [ovPartTot(u, m), ovPart(u, m).L].some(L => !Number.isNaN(ovUnitRm(u, L))); // false: a raw material cost is blank and the budget has none either
+  const cmbOut = fy.flatMap(m => units.filter(u => ovPart(u, m) && !rmKnown(u, m)).map(u => `${u.name} (${monthLabel(m)}: no cost for ${ovPart(u, m).none.join(', ')})`));
+  const cmbScope = which => fy.map(m => { const lfl = units.some(u => rmKnown(u, m)); if (which === 'A' && !lfl) return null; let sS = 0, c = 0;
+    for (const u of units) { if (lfl && !rmKnown(u, m)) continue; let L = which === 'A' ? ovPartTot(u, m) : which === 'K' ? ovK(u, m) : ovPartB(u, m); if (!L) continue; if (which === 'A' && Number.isNaN(ovUnitRm(u, L))) L = ovPart(u, m).L; c += ovUnitRm(u, L); for (const r of ovUnits(u, L)) if (r.unit) { sS += r.sales; c += r.staff; } }
+    return sS ? ovNum(c / sS) : null; });
+  const costs = `<section id="ovr4"><h2 class="ovsec o4">Cost efficiency and overheads</h2><div class="grid2"><div class="card"><h3>Combined production cost % (raw material + production staff)</h3>${ovCols({ ms: fy, series: [{ name: 'Actual', vals: cmbScope('A'), color: C_ACT }, { name: bl, vals: cmbScope('B'), color: C_BUD }, { name: 'Benchmark', vals: cmbScope('K'), color: C_REF }], fmt: v => pct(v, 1) })}<p class="note">Branches that have entered their actuals, on all three figures. In a month with none, all branches. A blank cost box takes the ${bl.toLowerCase()}.${cmbOut.length ? ` Left out: ${cmbOut.map(esc).join('; ')}.` : ''}</p></div>
     <div class="card"><header><h3>Overheads</h3><div class="btns"><select id="ov-ohsel" data-ch="ov-ohsel">${[['comb', 'Branch and regional overheads'], ...(isG ? [['ho', 'Central overheads (HO fees)']] : [])].map(([k, l]) => `<option value="${k}"${ovSel === k ? ' selected' : ''}>${l}</option>`).join('')}</select>${ovSeg('ohRs', [['false', '% of sales'], ['true', 'Rupees']])}</div></header>
-      ${ovLine({ ms: fy, series: trend3(ohF), fmt: s.ohRs ? money : v => pct(v, 1), zero: !!s.ohRs })}<p class="note">Branch and regional overheads are one amount, managers included. Rupees show whether spending rose; % of sales shows whether sales kept up.</p></div>
-    ${isG ? '' : `<div class="card"><header><h3>Wastage</h3>${ovSeg('wRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovLine({ ms: fy, series: trend3(s.wRs ? RT.w : RT.wp), fmt: s.wRs ? money : v => pct(v, 1), zero: !!s.wRs })}</div>`}</section>`;
+      ${ovCols({ ms: fy, series: trend3(ohF), fmt: s.ohRs ? money : v => pct(v, 1) })}<p class="note">Branch and regional overheads are one amount, managers included. Rupees show whether spending rose; % of sales shows whether sales kept up.</p></div>
+    ${heatUnits.every(isRest) ? '' : `<div class="card"><header><h3>Wastage</h3>${ovSeg('wRs', [['false', '% of sales'], ['true', 'Rupees']])}</header>${ovCols({ ms: fy, series: trend3(s.wRs ? RT.w : RT.wp), fmt: s.wRs ? money : v => pct(v, 1) })}</div>`}</div></section>`;
   // Group: production units across branches (heatmap)
   let inter = '';
   if (isG) {
     const met = s.pmet || 'cmb', ML = { sales: 'Sales of what it makes', ach: 'Sales vs ' + bl.toLowerCase(), rmp: 'Raw material %', stp: 'Production staff %', cmb: 'Combined production cost %', contrib: 'Production contribution (Rs)', margin: 'Production contribution margin' };
-    const per = {}; for (const u of units) { const p = PU[u.id]; const agg = L => { const o = {}; if (!L) return o; for (const r of ovUnits(u, L)) { if (!r.unit) continue; const t = incDeptType(u, r.key) || r.key, x = o[t] = o[t] || { sales: 0, rm: 0, staff: 0 }; x.sales += r.sales; x.rm += r.rm; x.staff += r.staff; } return o; }; per[u.id] = { A: agg(p.A), B: agg(p.B), K: agg(p.K) }; }
-    const types = [...new Set(Object.values(per).flatMap(x => [...Object.keys(x.A), ...Object.keys(x.B)]))], cols = units.filter(u => types.some(t => per[u.id].A[t] || per[u.id].B[t]));
-    const val = (x, b) => { if (!x || !x.sales) return null; return { sales: x.sales, ach: b && b.sales ? x.sales / b.sales : null, rmp: x.rm / x.sales, stp: x.staff / x.sales, cmb: (x.rm + x.staff) / x.sales, contrib: x.sales - x.rm - x.staff, margin: (x.sales - x.rm - x.staff) / x.sales }[met]; };
+    const per = {}; for (const u of units) { const p = PU[u.id]; const agg = L => { const o = {}; if (!L) return o; for (const r of ovUnits(u, L)) { if (!r.unit) continue; const t = incDeptType(u, r.key) || r.key, x = o[t] = o[t] || { sales: 0, rm: 0, staff: 0 }; x.sales += r.sales; x.rm += r.rm; x.staff += r.staff; } return o; }; const e = ovEntered(u, ms); per[u.id] = { A: agg(e.A), B: agg(e.A ? e.B : p.B), K: agg(e.A ? e.K : p.K) }; }
+    const types = [...new Set(Object.values(per).flatMap(x => [...Object.keys(x.A), ...Object.keys(x.B)]))].filter(t => Object.values(per).some(x => (x.A[t] || {}).sales || (x.B[t] || {}).sales)), cols = units.filter(u => types.some(t => per[u.id].A[t] || per[u.id].B[t]));
+    const val = (x, b) => { if (!x || !x.sales) return null; return ovNum({ sales: x.sales, ach: b && b.sales ? x.sales / b.sales : null, rmp: x.rm / x.sales, stp: x.staff / x.sales, cmb: (x.rm + x.staff) / x.sales, contrib: x.sales - x.rm - x.staff, margin: (x.sales - x.rm - x.staff) / x.sales }[met]); };
     const kind = { ach: 'ach', rmp: 'cost', stp: 'cost', cmb: 'cost', margin: 'up' }[met];
-    inter = `<section id="ovr5"><h2 class="ovsec">Production units across branches · ${periodTxt}</h2><div class="card"><header><h3>${ML[met]}</h3><select id="ov-pmet" data-ch="ov-pmet">${Object.entries(ML).map(([k, l]) => `<option value="${k}"${met === k ? ' selected' : ''}>${l}</option>`).join('')}</select></header>
+    inter = `<section id="ovr5"><h2 class="ovsec o2">Production units across branches · ${periodTxt}</h2><div class="card"><header><h3>${ML[met]}</h3><select id="ov-pmet" data-ch="ov-pmet">${Object.entries(ML).map(([k, l]) => `<option value="${k}"${met === k ? ' selected' : ''}>${l}</option>`).join('')}</select></header>
       <p class="note">Each type of production unit compared across the branches that run it, against the ${s.ref === 'k' ? 'common group benchmark' : 'branch\'s own ' + bl.toLowerCase()}. "n/a" = the branch doesn't run it (or has no actuals). Sales and contribution in rupees are shown without colours.</p>
       ${ovHeat(types.map(t => esc(incTypeName(t))), cols.map(u => `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${u.id}">${esc(u.name)}</button>`), (i, j) => { const t = types[i], u = cols[j], x = per[u.id].A[t], b = per[u.id].B[t], k = per[u.id].K[t];
         if (!x && !b) return { txt: 'n/a', cls: 'hm-n', tip: 'not run here' };
-        const a = val(x, b); if (a == null) return { txt: 'n/a', cls: 'hm-n', tip: 'no actuals' };
+        const a = val(x, b); if (a == null) return { txt: 'n/a', cls: 'hm-n', tip: x && x.sales ? RM_NOCAT : 'no actuals' };
         const txt = met === 'sales' || met === 'contrib' ? money(a) : pct(a, met === 'ach' ? 0 : 1);
         if (!kind) return { txt, cls: '' };
         const ref = met === 'ach' ? 1 : val(s.ref === 'k' ? k : b, b), g = ovGrade(a, ref, kind); return { txt, cls: g.cls, tip: ref == null ? 'no comparable reference' : `${met === 'ach' ? 'budget 100%' : (s.ref === 'k' ? 'benchmark ' : bl.toLowerCase() + ' ') + pct(ref, 1)}` }; }, 'Type of unit')}</div></section>`;
@@ -6223,34 +6424,34 @@ function ovScope() {
   // Expansion: start of the year → now → final budget month
   const firstA = fy.find(m => ovScopeMonth(sc, m).A), Ls = firstA ? ovScopeMonth(sc, firstA).A : null, Ln = ovScopeMonth(sc, ui.ym).A, Lf = tgtL;
   const exLine = L => L ? { sales: L.sales, direct: (L.sscl || 0) + L.rm + L.tr + L.wastage + L.gaspack + L.branchExp + L.prod + L.ss + (L.inc || 0), br: ohAll(L), op: opOf(L) } : null;
-  const E = [['Start of year', firstA, exLine(Ls)], [`Now (${monthLabel(ui.ym)})`, ui.ym, exLine(Ln)], [`Final budget month (${monthLabel(lastM)})`, lastM, exLine(Lf)]];
+  const E = [[firstA ? `First month (${monthLabel(firstA)})` : 'First month', firstA, exLine(Ls)], [`Now (${monthLabel(ui.ym)})`, ui.ym, exLine(Ln)], [`Final budget month (${monthLabel(lastM)})`, lastM, exLine(Lf)]];
   const growth = (a, b) => a && b && Math.abs(a) > 0 ? (b - a) / Math.abs(a) : null, exFull = !!firstA && reportedSet(sc, firstA).size === scopeUnits(sc).filter(u => openIn(u, firstA)).length;
   const newShare = m => { const X = m === lastM ? units.map(u => [u, unitL(u, m, 'bp')]) : units.map(u => [u, ovA(u, m)]); const t = sum(X.map(([, L]) => L ? L.sales : 0)), nw = sum(X.filter(([u]) => u.planned || (u.opens && fy.includes(u.opens))).map(([, L]) => L ? L.sales : 0)); return t ? nw / t : null; };
-  const expan = `<section id="ovr6"><h2 class="ovsec">Expansion: is growth improving profitability?</h2><div class="card">${Ls ? `<div class="tw"><table class="zebra"><thead><tr><th>A month at</th><th>Sales</th><th>Direct costs</th><th>Branch and regional overheads</th><th>Operating profit</th><th>New outlets' share of sales</th></tr></thead><tbody>
+  const expan = `<section id="ovr6"><h2 class="ovsec o1">Expansion: is growth improving profitability?</h2><div class="card">${Ls ? `<div class="tw"><table class="zebra"><thead><tr><th>A month at</th><th>Sales</th><th>Direct costs</th><th>Branch and regional overheads</th><th>Operating profit</th><th>New outlets' share of sales</th></tr></thead><tbody>
       ${E.map(([l, m, x]) => x ? `<tr><td>${esc(l)}</td><td>${rs(x.sales)}</td><td>${rs(x.direct)} <span class="note">${pct(x.direct / x.sales, 0)}</span></td><td>${rs(x.br)} <span class="note">${pct(x.br / x.sales, 1)}</span></td><td>${rs(x.op)} <span class="note">${pct(x.op / x.sales, 1)}</span></td><td>${pctOrDash(newShare(m))}</td></tr>` : `<tr><td>${esc(l)}</td><td colspan="5" class="note">no complete actuals</td></tr>`).join('')}</tbody></table></div>
-      <p>${[['Now', E[1][2]], ['Final budget month', E[2][2]]].filter(([, x]) => x).map(([l, x]) => { const gs = growth(E[0][2].sales, x.sales), gp = growth(E[0][2].op, x.op), gb = growth(E[0][2].br / E[0][2].sales, x.br / x.sales); return `<b>${l}</b>: sales ${gs == null ? '—' : spct(gs)} since the start of the year; operating profit ${gp == null ? '—' : spct(gp)}; branch and regional overheads per rupee of sales ${gb == null ? '—' : spct(gb)}${!exFull ? '' : gs != null && gp != null ? (Math.abs(gs) < 0.005 && Math.abs(gp) < 0.005 ? ' → no change yet' : gp >= gs ? ' → <span class="incg">profit growing faster than sales</span>' : ' → <span class="incb">profit not keeping up with sales</span>') : ''}.`; }).join('<br>')}${exFull ? '' : `<br><span class="note">The start of the year (${monthLabel(firstA)}) covers only ${reportedSet(sc, firstA).size} of ${scopeUnits(sc).filter(u => openIn(u, firstA)).length} branches, so it is not compared like for like: no verdict until all branches are in for a month.</span>`}</p>
-      <p class="note">A historical and budget comparison, not a simulation. Start of the year = the first month this year with complete actuals (${monthLabel(firstA)}). Direct costs = raw material, purchases, wastage, gas & packing, branch expenses, production and sales staff and incentives. New outlets = branches opened this financial year (planned outlets).</p>` : '<p class="note">Needs a month with complete actuals this financial year.</p>'}</div></section>`;
+      <p>${[['Now', E[1][2]], ['Final budget month', E[2][2]]].filter(([, x]) => x).map(([l, x]) => { const gs = growth(E[0][2].sales, x.sales), gp = growth(E[0][2].op, x.op), gb = growth(E[0][2].br / E[0][2].sales, x.br / x.sales); return `<b>${l}</b>: sales ${gs == null ? '—' : spct(gs)} since ${monthLabel(firstA)}; operating profit ${gp == null ? '—' : spct(gp)}; branch and regional overheads per rupee of sales ${gb == null ? '—' : spct(gb)}${!exFull ? '' : gs != null && gp != null ? (Math.abs(gs) < 0.005 && Math.abs(gp) < 0.005 ? ' → no change yet' : gp >= gs ? ' → <span class="incg">profit growing faster than sales</span>' : ' → <span class="incb">profit not keeping up with sales</span>') : ''}.`; }).join('<br>')}${exFull ? '' : `<br><span class="note">The first month (${monthLabel(firstA)}) covers only ${reportedSet(sc, firstA).size} of ${scopeUnits(sc).filter(u => openIn(u, firstA)).length} branches, so it is not compared like for like: no verdict until all branches are in for a month.</span>`}</p>
+      <p class="note">A historical and budget comparison, not a simulation. First month = the first month shown here with complete actuals (${monthLabel(firstA)}). Direct costs = raw material, purchases, wastage, gas & packing, branch expenses, production and sales staff and incentives. New outlets = branches opened this financial year (planned outlets).</p>` : '<p class="note">Needs a month with complete actuals this financial year.</p>'}</div></section>`;
   // Profitability
   const rs100 = L => { const v = rev(L); if (!v) return null; const o = { rm: (L.rm + L.tr) / v, var: (L.wastage + L.gaspack + L.branchExp) / v, sscl: (L.sscl || 0) / v, st: (L.prod + L.ss + (L.inc || 0)) / v, oh: ohAll(L) / v, xo: (L.xo || 0) / v }; o.op = opOf(L) / v; o.rest = Math.max(0, o.op); o.neg = o.op; return o; };
   const wf = A && B ? ovWaterfallData(A, B) : null;
-  const prof = `<section id="ovr7"><h2 class="ovsec">Profitability</h2><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovLine({ ms: fy, series: trend3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1), zero: !!s.gcRs })}</div>
+  const prof = `<section id="ovr7"><h2 class="ovsec o5">Profitability</h2><div class="grid2"><div class="card"><header><h3>Gross contribution</h3>${ovSeg('gcRs', [['true', 'Rupees'], ['false', '% of sales']])}</header>${ovCols({ ms: fy, series: trend3(s.gcRs ? RT.gc : RT.gcp), fmt: s.gcRs ? money : v => pct(v, 1) })}</div>
     <div class="card"><h3>Operating profit and cash profit</h3>${ovLine({ ms: fy, series: [{ name: 'Operating profit (actual)', vals: fy.map(m => RT.nc(ovScopeMonth(sc, m).A)), color: C_ACT }, { name: `Operating profit (${bl.toLowerCase()}, same branches)`, vals: fy.map(m => { const x = ovScopeMonth(sc, m), L = x.A ? x.Bl : x.Bf; return RT.nc(L); }), color: C_BUD, dash: '7 5' }, { name: 'Cash profit (actual)', vals: fy.map(m => (ovScopeMonth(sc, m).A || {}).pac ?? null), color: '#0a7a3a', dash: '2 4' }], zero: true })}</div>
-    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack([['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) })), [{ k: 'rm', name: 'Raw material & purchases', color: '#eb6834' }, { k: 'sscl', name: 'SSCL', color: '#d6336c' }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: '#a86a00' }, { k: 'st', name: 'Staff (production, sales, incentives)', color: '#8a63c9' }, { k: 'oh', name: 'Branch and regional overheads', color: '#5b6662' }, ...XO_PART(A, B), { k: 'rest', name: 'Operating profit', color: '#0a7a3a' }])}</div>
-    <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: opOf(B) }, wf, { label: 'Actual operating profit', value: opOf(A) }) + '<p class="note">Same branches and months on both sides. The bars add up exactly to the change.</p>' : '<p class="note">Needs actuals and a budget for the same months.</p>'}</div></section>`;
+    <div class="card"><h3>Where every Rs 100 of sales goes · ${periodTxt}</h3>${ovStack([['Actual', A], [bl, B], ['Benchmark', K]].filter(x => x[1]).map(([label, L]) => ({ label, ...rs100(L) })), [{ k: 'rm', name: 'Raw material & purchases', color: C_COST.rm }, { k: 'sscl', name: 'SSCL', color: C_COST.sscl }, { k: 'var', name: 'Wastage, gas & packing, branch expenses', color: C_COST.var }, { k: 'st', name: 'Staff (production, sales, incentives)', color: C_COST.st }, { k: 'oh', name: 'Branch and regional overheads', color: C_COST.oh }, ...XO_PART(A, B), { k: 'rest', name: 'Operating profit', color: C_COST.rest }])}<p class="note">Benchmark = benchmark ratios × budgeted sales.</p></div></div>
+    <div class="card"><h3>From ${bl.toLowerCase()} to actual operating profit · ${periodTxt}</h3>${wf ? ovWaterfall({ label: bl + ' operating profit', value: opOf(B) }, wf, { label: 'Actual operating profit', value: opOf(A) }) + '<p class="note">Same branches and months on both sides. The bars add up exactly to the change.</p>' : `<p class="note">${ovWhy(units, ms, B, bl)}</p>`}</div></section>`;
   // Exceptions: each branch's; one line per branch and item
   const ex = []; for (const u of units) { const p = PU[u.id]; if (!p.A || !p.B) continue; ovExceptionRows(u, p.A, p.B).forEach(x => ex.push({ ...x, where: u })); }
   const f = (x, v) => x.isPts ? pct(v, 1) : money(v);
-  const excs = `<section id="ovr8"><h2 class="ovsec">Performance exceptions · ${periodTxt}</h2><div class="card">${ex.length ? `<div class="tw"><table class="zebra"><thead><tr><th>Where</th><th>Item</th><th>Actual</th><th>${bl}</th><th>Difference</th><th>Effect on profit</th><th></th></tr></thead><tbody>
-    ${ex.sort((a, b) => a.impact - b.impact).slice(0, 25).map(x => `<tr><td>${x.where ? `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${x.where.id}">${esc(x.where.name)}</button>` : esc(name)}</td><td><span class="pill ${x.sev}">${x.sev === 'bad' ? 'Act' : 'Watch'}</span> ${esc(x.what)}</td><td>${f(x, x.a)}</td><td>${f(x, x.b)}</td><td>${x.isPts ? spts(x.a - x.b) : spct(x.b ? (x.a - x.b) / Math.abs(x.b) : null)}</td><td class="incb">${money(x.impact)}</td><td><button class="linkbtn" data-act="ov-var">Variance analysis →</button></td></tr>`).join('')}</tbody></table></div>${ex.length > 25 ? `<p class="note">The 25 largest of ${ex.length}.</p>` : ''}` : `<p>${A ? 'Nothing beyond the alert levels in Set-up.' : 'Needs actuals.'}</p>`}
-    <p class="note">Each branch against its own ${bl.toLowerCase()} for the months it reported; largest effect first. Alert levels from Set-up (watch ${CFG().alerts.amber}%, act ${CFG().alerts.red}%).</p></div></section>`;
+  const excs = `<section id="ovr8"><h2 class="ovsec o6">Performance exceptions · ${periodTxt}</h2><div class="card">${ex.length ? `<div class="tw"><table class="zebra"><thead><tr><th>Where</th><th>Item</th><th>Actual</th><th>${bl}</th><th>Difference</th><th>Effect on profit</th><th></th></tr></thead><tbody>
+    ${ex.sort((a, b) => a.impact - b.impact).slice(0, 25).map(x => `<tr><td>${x.where ? `<button class="linkbtn" data-act="scope" data-kind="unit" data-id="${x.where.id}">${esc(x.where.name)}</button>` : esc(name)}</td><td><span class="pill ${x.sev}">${x.sev === 'bad' ? 'Act' : 'Watch'}</span> ${esc(x.what)}</td><td>${f(x, x.a)}</td><td>${f(x, x.b)}</td><td>${x.isPts ? spts(x.a - x.b) : spct(x.b ? (x.a - x.b) / Math.abs(x.b) : null)}</td><td class="incb">${money(x.impact)}</td><td><button class="linkbtn" data-act="ov-var">Variance analysis →</button></td></tr>`).join('')}</tbody></table></div>${ex.length > 25 ? `<p class="note">The 25 largest of ${ex.length}.</p>` : ''}` : `<p>${A ? 'Nothing beyond the alert levels in Set-up.' : ovWhy(units, ms, B, bl)}</p>`}
+    <p class="note">Each branch against its own ${bl.toLowerCase()} for the months it reported; largest effect first. Alert levels from Set-up (watch ${CFG().alerts.amber}%, act ${CFG().alerts.red}%). A sales shortfall counts only the gross profit lost on it. Some lines are part of others, so don't add them up.</p></div></section>`;
   const extras = ovExtras('ovr9', fy, m => { const x = ovScopeMonth(sc, m); return { A: x.A, B: x.A ? x.Bl : x.Bf, K: x.K }; }, A, B, K, bl, periodTxt);
-  return head + likeNote(sc, P.got) + kpis + sales + prods + heat + costs + inter + expan + prof + excs + extras;
+  return head + likeNote(sc, P.got) + ovMissing('ovrm', units) + kpis + sales + prods + heat + costs + inter + expan + prof + ovBeScope(units, ms, periodTxt) + ovForecast('ovrf', units, fy, bl) + excs + extras;
 }
 // Exception rows for one branch (shared with the branch page).
 function ovExceptionRows(u, A, B) {
   const al = CFG().alerts, out = [];
   const add = (what, a, b, impact, isPts, base) => { const off = base ? Math.abs(impact / base) * 100 : 0; if (impact >= -0.5) return; const sev = off >= num(al.red) ? 'bad' : off >= num(al.amber) ? 'warn' : null; if (sev) out.push({ what, a, b, impact, isPts, sev, off }); };
-  add('Sales', A.sales, B.sales, A.sales - B.sales, false, B.sales);
+  add('Sales', A.sales, B.sales, (A.sales - B.sales) * gpShare(B), false, B.sales * gpShare(B));
   add('Gross contribution', A.gc, B.gc, A.gc - B.gc, false, Math.abs(B.gc));
   const rr = (k, label) => { const a = RT[k](A), b = RT[k](B); if (a == null || b == null) return; const base = k === 'stp' ? A.sales + (A.supV || 0) : k === 'wp' ? A.sales : rev(A); add(label, a, b, -(a - b) * base, true, b * base); };
   rr('rmp', 'Raw material & purchases %'); rr('stp', 'Production staff %'); if (!isRest(u)) rr('wp', 'Wastage %'); rr('ohp', 'Branch and regional overheads %');
@@ -6266,7 +6467,7 @@ function ovExtras(id, fy, monthL, A, B, K, bl, periodTxt) {
   const ser = [{ name: 'Actual', vals: fy.map(m => distP(monthL(m).A)), color: C_ACT }, { name: bl, vals: fy.map(m => distP(monthL(m).B)), color: C_BUD, dash: '7 5' }, { name: 'Benchmark', vals: fy.map(m => distP(monthL(m).K)), color: C_REF, dash: '2 4' }];
   const tasks = openItems().filter(i => i.due && i.due < todayStr()).map(i => ({ title: `${i.text}${i.text !== i.ev.title ? ' · ' + i.ev.title : ''}`, where: i.ev.where, due: i.due, owner: i.owner })).sort((a, b) => a.due.localeCompare(b.due));
   const kd = distP(K), ad = distP(A), bd = distP(B);
-  return `<section id="${id}"><h2 class="ovsec">Benchmarks and tasks</h2><div class="grid2"><div class="card"><h3>Production staff and overheads as % of sales</h3>${ovLine({ ms: fy, series: ser, fmt: v => pct(v, 1), zero: false })}
+  return `<section id="${id}"><h2 class="ovsec o7">Benchmarks and tasks</h2><div class="grid2"><div class="card"><h3>Production staff and overheads as % of sales</h3>${ovCols({ ms: fy, series: ser, fmt: v => pct(v, 1) })}
       <p class="note">Production salaries + branch and regional overheads. ${periodTxt}: actual ${pctOrDash(ad)}, ${bl.toLowerCase()} ${pctOrDash(bd)}, benchmark ${pctOrDash(kd)}.</p></div>
     <div class="card"><h3>Staff and overheads against benchmark · ${periodTxt}</h3><p class="note">Benchmark = 100%. Above 100% means the cost takes a bigger share of sales than the benchmark allows.</p>${benchBars(ovBenchRows(A, B, K), bl)}</div></div>
     <div class="card"><h3>Overdue tasks</h3>${tasks.length ? `<div class="list">${tasks.slice(0, 8).map(t => `<div class="item"><div class="t">${esc(t.title)}</div><div class="meta"><span>${esc(t.where || '')}</span><span class="neg">due ${fmtDate(t.due)}</span><span>${esc(t.owner || 'no owner')}</span></div></div>`).join('')}</div>${tasks.length > 8 ? `<p class="note">…and ${tasks.length - 8} more in Tasks & Actions.</p>` : ''}` : '<p class="note">No overdue tasks.</p>'}</div></section>`;
@@ -6287,7 +6488,7 @@ function ovClean(node) {
   return c;
 }
 // The overview, drawn folded, cut into slides: the title slide (headline figures), then each chart or table with its section name.
-function ovSlides() {
+function ovSlides(pairs) {
   return withFolded(() => {
     if (ui.tab !== 'overview') { ui.tab = 'overview'; }
     render();
@@ -6296,10 +6497,10 @@ function ovSlides() {
     const basis = head ? [...head.querySelectorAll('.btns .note')].map(n => n.textContent).join(' ') : '';
     main.querySelectorAll('section').forEach(sec => {
       const h = sec.querySelector('h2.ovsec'), name = h ? h.textContent : '';
-      [...sec.children].filter(ch => ch !== h).forEach((blk, i) => {
+      [...sec.children].filter(ch => ch !== h).flatMap(ch => !pairs && ch.matches('.grid2') ? [...ch.querySelectorAll('.card')] : [ch]).forEach((blk, i) => {
         if (!blk.textContent.trim() && !blk.querySelector('svg')) return;
         const sub = blk.matches('.card') ? (blk.querySelector('h3') || {}).textContent || '' : '';
-        slides.push({ section: name, sub: sub && sub !== name ? sub : '', node: ovClean(blk), first: sec.id.endsWith('0') && i === 0 });
+        slides.push({ cls: h ? h.className : 'ovsec', section: name, sub: sub && sub !== name ? sub : '', node: ovClean(blk), first: sec.id.endsWith('0') && i === 0 });
       });
     });
     return { title, meta, basis, slides };
@@ -6350,9 +6551,9 @@ function ovPresentEnd() {
 }
 // ---------- PDF report (print window → Save as PDF): A4 landscape, a cover with the headline figures, each section on its own page ----------
 function ovPdf() {
-  const D = ovSlides(); let html = '', last = null;
+  const D = ovSlides(true); let html = '', last = null;
   for (const s of D.slides) {
-    if (s.section !== last) { html += `${last != null ? '</div>' : ''}<div class="ovpdf-sec${last == null ? ' ovpdf-first' : ''}"><h2 class="ovsec">${esc(s.section)}</h2>${s.first && D.basis ? `<p class="note">${esc(D.basis)}</p>` : ''}`; last = s.section; }
+    if (s.section !== last) { html += `${last != null ? '</div>' : ''}<div class="ovpdf-sec${last == null ? ' ovpdf-first' : ''}"><h2 class="${s.cls}">${esc(s.section)}</h2>${s.first && D.basis ? `<p class="note">${esc(D.basis)}</p>` : ''}`; last = s.section; }
     html += `<div class="ovpdf-blk">${s.node.outerHTML}</div>`;
   }
   html += '</div>';
@@ -6377,6 +6578,7 @@ function ovSheets() {
     for (const x of scopeUnits(sc)) { const p = ovPeriod(x, ms); rows.push([x.name, UNIT_TYPES[x.type] || x.type, N(p.A && p.A.sales), N(p.B && p.B.sales), P(p.A && p.B && p.B.sales ? p.A.sales / p.B.sales : null), ...ratios.flatMap(([, g]) => [P(p.A && g(p.A)), P(p.B && g(p.B))])]); }
     sheets.push({ name: 'Branches', rows });
   }
+  for (const [id, name] of [[isU ? '#ovsm' : '#ovrm', 'Missing entries'], [isU ? '#ovsb' : '#ovrb', 'Break-even'], [isU ? '#ovsf' : '#ovrf', 'Forecast']]) { const el = $(id); if (el) sheets.push(...domSheets(ovClean(el)).map((x, i) => ({ ...x, name: name + (i ? ` ${i + 1}` : '') }))); }
   const ex = $(isU ? '#ovs6' : '#ovr8'); if (ex) sheets.push(...domSheets(ovClean(ex)).map(s => ({ ...s, name: 'Exceptions' })));
   return sheets;
 }
@@ -6467,8 +6669,8 @@ document.addEventListener('click', async e => {
     }
     case 'no-start': { const f = ($('#no-from') || {}).value || '', rid = ui.scope.kind === 'region' ? ui.scope.id : ui.scope.kind === 'unit' ? (unitById(ui.scope.id) || {}).regionId || '' : '';
       ui.no = { rid, type: 'outlet', name: '', cats: [], src: {}, disc: {}, rm: {}, sales: {}, kitchens: [] };
-      if (f.startsWith('t:')) { const t = Store.get('tpl:' + f.slice(2)); if (t && t.no) ui.no = noFresh(t.no, rid); }
-      else if (f.startsWith('u:')) { const u = unitById(f.slice(2)); if (u) { ui.no = noFresh(noFromUnit(u), rid || u.regionId); ui.no.name = ''; } }
+      if (f.startsWith('t:')) { const t = Store.get('tpl:' + f.slice(2)); if (t && t.no) { ui.no = noFresh(t.no, rid); ui.no.name = ''; ui.no.fromName = `the template "${t.name}"`; } }
+      else if (f.startsWith('u:')) { const u = unitById(f.slice(2)); if (u) { ui.no = noFresh(noFromUnit(u), rid || u.regionId); ui.no.name = ''; ui.no.fromName = u.name; } }
       return go(); }
     case 'tpl-save': { const n = ui.no; if (!n) return; const name = (n.tplName || '').trim(); if (!name) return toast('Type a name for the template first.');
       const ex = tplList().find(t => t.name.toLowerCase() === name.toLowerCase()); if (ex && !await askConfirm(`Replace the template "${ex.name}"?`)) return;
@@ -6490,8 +6692,11 @@ document.addEventListener('click', async e => {
     case 'no-kadd': ui.no.kitchens.push({ id: newId(), name: '', type: CFG().sections[0] ? CFG().sections[0].id : '', sen: 0, jun: 1, cost: 50000, gas: 3 }); return go();
     case 'no-kdel': { const k = ui.no.kitchens.splice(+d.i, 1)[0]; if (k) Object.keys(ui.no.src).forEach(c => { if (ui.no.src[c] === 'sm:' + k.id) delete ui.no.src[c]; }); return go(); }
     case 'opening-add': {
-      const n = ui.no; if (!n) return; const ym = PYM(), id = newId(), name = (n.name || '').trim() || 'New outlet';
+      const n = ui.no; if (!n) return; const ym = PYM(), id = newId(), name = (n.name || '').trim(), same = CFG().units.find(u => u.name.trim().toLowerCase() === name.toLowerCase());
+      if (!name || same) { toast(same ? `There is already a branch named ${same.name}. Type another name.` : 'Type a name for the new outlet first.'); const el = $('#no-name'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } return; }
       if (!n.cats.length) return toast('Tick the categories it will sell first.');
+      const blank = noBlank(n);
+      if (blank.length) { toast(`Still empty: ${blank.slice(0, 4).map(x => x[1]).join(', ')}${blank.length > 4 ? ` and ${blank.length - 4} more` : ''}. Type the %, or 0 if there is really no cost.`, 9000); blank.forEach(x => { const el = document.getElementById(x[0]); if (el) el.style.outline = '2px solid var(--bad)'; }); const el = document.getElementById(blank[0][0]); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } return; }
       const srcV = c => n.src[c] || (supplierChoices({ id: '' }, c, n.rid)[0] || ['out'])[0];
       const b = { sales: {}, rm: {}, src: {}, disc: {}, prod: {}, small: n.kitchens.map(k => ({ id: k.id, name: k.name || 'Kitchen', type: k.type, sen: num(k.sen), jun: num(k.jun), cost: num(k.cost), gas: num(k.gas), cats: n.cats.filter(c => srcV(c) === 'sm:' + k.id) })), pack: num(n.pack) };
       n.cats.forEach(c => { const v = srcV(c); b.sales[c] = num(n.sales[c]); b.src[c] = v; if (v.startsWith('u:')) { if (isNum(n.disc[c])) b.disc[c] = num(n.disc[c]); } else b.rm[c] = Math.round(num(n.sales[c]) * num(n.rm[c]) / 100); });
